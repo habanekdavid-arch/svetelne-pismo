@@ -154,4 +154,21 @@ export type Config = {
    */
   height: number;
   rotation: number;       // group Y rotation, degrees
+  /**
+   * A sign made from the customer's logo instead of a text. The file and the
+   * numbers it is priced from are on the server (lib/order-logos.server.ts);
+   * the line carries the id. `text` is then "LOGO" — what the price list's
+   * text rules read a logo as (lib/logo.ts LOGO_RULE_TEXT).
+   */
+  logo?: SignLogo;
+};
+
+export type SignLogo = {
+  id: string;
+  /** The file's name, for the cart and the order. */
+  name: string;
+  /** Cut out on its own, or a light box with the logo's background. */
+  kind: "cut" | "box";
+  /** The face printed with the logo's own artwork. */
+  facePrint: boolean;
 };

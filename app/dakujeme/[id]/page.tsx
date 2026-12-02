@@ -5,7 +5,7 @@ import { CheckCircle2, Clock, Mail, Package, Wrench } from "lucide-react";
 import { getUserSession } from "@/lib/user-auth";
 import { getOrderGroup, groupOrderNumber, listOrdersForGroup, quoteState } from "@/lib/orders";
 import { materialById, variantLabel } from "@/lib/options";
-import { oneLine } from "@/lib/sign-text";
+import { signLabel } from "@/lib/sign-text";
 import { formatEur } from "@/lib/vat";
 import { bankAccount, variableSymbol } from "@/lib/bank";
 import { INSTALLATION_METHOD } from "@/lib/payment-methods";
@@ -157,7 +157,7 @@ export default async function ThankYouPage({ params }: Props) {
               <li key={o.id} className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="truncate text-[14px] font-bold" style={{ color: "var(--color-foreground)" }}>
-                    {oneLine(o.config.text) || t("Váš nápis")}
+                    {signLabel(o.config) || t("Váš nápis")}
                   </p>
                   <p className="text-[12.5px]" style={{ color: "var(--color-muted)" }}>
                     {t(materialById(o.config.material).displayName)} · {o.config.height} mm · {t(variantLabel(o.config))}

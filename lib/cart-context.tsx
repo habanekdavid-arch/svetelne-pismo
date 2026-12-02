@@ -104,6 +104,7 @@ function makeId(): string {
 function sameConfig(a: Config, b: Config): boolean {
   return (
     a.text === b.text &&
+    (a.logo?.id ?? null) === (b.logo?.id ?? null) &&
     a.font === b.font &&
     a.material === b.material &&
     a.signType === b.signType &&
@@ -209,7 +210,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       const existing = prev.find((i) => i.draft);
       if (dropIt) return existing ? prev.filter((i) => !i.draft) : prev;
 
-      const price = calculatePrice(config, size);
+      const price = calculatePrice(config, size, config.logo?.kind === "box");
       if (existing) {
         // Nothing changed that the cart shows — leave the array alone so the
         // effect that writes localStorage does not fire on every keystroke.
@@ -232,7 +233,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const confirmDraft = useCallback((config: Config, size: SignSize | null) => {
     confirmedRef.current = config;
     setItems((prev) => {
-      const price = calculatePrice(config, size);
+      const price = calculatePrice(config, size, config.logo?.kind === "box");
       const existing = prev.find((i) => i.draft);
       if (existing) {
         return prev.map((i) => (i.draft ? { ...i, config, size, price, draft: false } : i));
@@ -265,7 +266,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const applyEdit = useCallback((config: Config, size: SignSize | null = null) => {
     setItems((prev) =>
-      prev.map((i) => (i.id === editingId ? { ...i, config, size, price: calculatePrice(config, size) } : i)),
+      prev.map((i) => (i.id === editingId ? { ...i, config, size, price: calculatePrice(config, size, config.logo?.kind === "box") } : i)),
     );
     setEditingId(null);
     setIsOpen(true);

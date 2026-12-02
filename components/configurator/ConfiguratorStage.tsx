@@ -48,7 +48,7 @@ import {
 } from "@/lib/options";
 import { useSignSize, formatSignSize, formatArea } from "@/lib/useSignSize";
 import { usePriceAccess, PRICE_PLACEHOLDER } from "@/lib/price-access";
-import { registerSnapshotter, capturePreview } from "@/lib/sign-preview";
+import { registerSnapshotter, capturePreview, capturePreviewAs } from "@/lib/sign-preview";
 import VerifyCodeForm from "@/components/auth/VerifyCodeForm";
 import LogoConsultationForm from "@/components/configurator/LogoConsultationForm";
 import { clearStoredLogo, loadStoredLogo, saveStoredLogo, updateStoredLogo, type StoredVersion } from "@/lib/logo-store";
@@ -221,8 +221,9 @@ function Configurator() {
   // A customer's own logo instead of a text. While there is one, everything
   // about the text — what it says, the font — is gone from the steps; the
   // size, the lighting, the build and the colours stay exactly as they are,
-  // and they now shape the logo. A logo is never paid for from here: its last
-  // step is a request for a consultation (LogoConsultationForm).
+  // and they now shape the logo. It is ordered like a text — into the cart
+  // and paid (orderLogo below); a consultation is still on offer for anyone
+  // unsure their logo can be made (LogoConsultationForm).
   const [logo, setLogo] = useState<LogoAsset | null>(null);
   // Cut out on its own, or — for a logo on a coloured background — a light
   // box; and whether the face carries the logo's own artwork (a UV print) or
@@ -674,6 +675,58 @@ function Configurator() {
       if (file) void handleLogo(file);
     },
   };
+
+  // ── A logo into the cart ──────────────────────────────────────────────────
+  // The file goes to the server once per logo and build (app/api/order-logo),
+  // with the numbers the price is worked out from; the cart line carries the
+  // id it gets back. Then it is an ordinary line: paid like any sign.
+  const uploadedLogo = useRef<{ key: string; id: string } | null>(null);
+  const [logoOrdering, setLogoOrdering] = useState(false);
+  const [logoOrderError, setLogoOrderError] = useState<string | null>(null);
+
+  async function logoLine(): Promise<Config | null> {
+    if (!logo || !logoVersion) return null;
+    const kind = lightBox ? "box" : "cut";
+    const key = `${logo.url}|${kind}`;
+    if (uploadedLogo.current?.key !== key) {
+      const o = logoVersion.outline;
+      const form = new FormData();
+      form.set("file", logo.file);
+      form.set("kind", kind);
+      form.set("aspect", String(o.aspect));
+      form.set("partsArea", String(o.partsArea));
+      form.set("inkRatio", String(o.inkRatio));
+      form.set("maxPartW", String(o.maxPartW));
+      form.set("maxPartH", String(o.maxPartH));
+      const res = await fetch("/api/order-logo", { method: "POST", body: form });
+      const data = res.ok ? await res.json().catch(() => null) : null;
+      if (!data?.id) throw new Error(String(res.status));
+      uploadedLogo.current = { key, id: data.id };
+    }
+    return {
+      ...config,
+      text: LOGO_RULE_TEXT,
+      logo: { id: uploadedLogo.current.id, name: logo.file.name, kind, facePrint: printedFace },
+    };
+  }
+
+  async function orderLogo(open: "cart" | "checkout") {
+    if (logoOrdering) return;
+    setLogoOrdering(true);
+    setLogoOrderError(null);
+    try {
+      const line = await logoLine();
+      if (!line) return;
+      await capturePreviewAs(line).catch(() => null);
+      if (open === "checkout") checkout(line, signSize);
+      else addToCart(line, { size: signSize });
+    } catch (err) {
+      console.error("[logo] do košíka sa nepodarilo pridať:", err);
+      setLogoOrderError(t("Logo sa nepodarilo pridať do košíka. Skúste to prosím znova."));
+    } finally {
+      setLogoOrdering(false);
+    }
+  }
 
   function openConsultation() {
     setConsultOpen(true);
@@ -1453,7 +1506,7 @@ function Configurator() {
               was. ── */}
           <div className="mt-4 flex w-full flex-col gap-2 sm:flex-row sm:justify-end">
             {logo ? (
-              // A logo's last step: a consultation, never a payment.
+              // A logo is ordered like a text: into the cart, and paid.
               <>
                 <button
                   onClick={clearLogo}
@@ -1467,11 +1520,24 @@ function Configurator() {
                   {t("Späť na text")}
                 </button>
                 <button
-                  onClick={openConsultation}
-                  className="btn-press w-full rounded-2xl px-12 py-4 text-base font-black tracking-wide shadow-[0_10px_24px_-10px_rgba(255,174,0,.9)] sm:w-auto"
+                  onClick={() => void orderLogo("cart")}
+                  disabled={logoOrdering}
+                  className="btn-press w-full rounded-2xl px-6 py-4 text-sm font-bold disabled:opacity-60 sm:w-auto"
+                  style={{
+                    background: "var(--color-background)",
+                    color: "var(--color-foreground)",
+                    border: "2px solid var(--color-foreground)",
+                  }}
+                >
+                  {t("Pridať do košíka")}
+                </button>
+                <button
+                  onClick={() => void orderLogo("checkout")}
+                  disabled={logoOrdering}
+                  className="btn-press w-full rounded-2xl px-12 py-4 text-base font-black tracking-wide shadow-[0_10px_24px_-10px_rgba(255,174,0,.9)] disabled:opacity-60 sm:w-auto"
                   style={{ background: "var(--accent)", color: "var(--accent-foreground)", border: "2px solid var(--accent)" }}
                 >
-                  {t("Objednať konzultáciu k logu")}
+                  {logoOrdering ? t("Pridávam…") : t("Objednať")}
                 </button>
               </>
             ) : editingId ? (
@@ -1535,6 +1601,16 @@ function Configurator() {
               </>
             )}
           </div>
+
+          {logo && (
+            <div className="mt-2 text-right text-[12px]" style={{ color: "var(--color-muted)" }}>
+              {logoOrderError && <p className="mb-1 text-red-600">{logoOrderError}</p>}
+              {t("Nie ste si istí, či sa dá vaše logo vyrobiť?")}{" "}
+              <button type="button" onClick={openConsultation} className="font-semibold underline" style={{ color: "var(--color-foreground)" }}>
+                {t("Objednať konzultáciu k logu")}
+              </button>
+            </div>
+          )}
 
           {logo && consultOpen && signSize && (
             <div

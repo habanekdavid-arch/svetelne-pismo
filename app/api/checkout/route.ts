@@ -21,9 +21,9 @@ import {
   materialById,
   variantLabel,
 } from "@/lib/options";
-import { oneLine } from "@/lib/sign-text";
+import { oneLine, signLabel } from "@/lib/sign-text";
 import { deliveryPlace, DELIVERY_METHOD_LABEL, formatAddress } from "@/lib/shipping";
-import { measureSign } from "@/lib/sign-metrics.server";
+import { sizeOfSign } from "@/lib/quote.server";
 import { previewIds } from "@/lib/order-previews.server";
 import { previewToken } from "@/lib/preview-token.server";
 import { formatEur } from "@/lib/vat";
@@ -84,7 +84,7 @@ export async function POST(req: Request) {
   // and the total. The full spec (font, colours, depth) goes to the metadata.
   const withPicture = await previewIds(orders.map((o) => o.id)).catch(() => new Set<number>());
   const sizes = await Promise.all(
-    orders.map((o) => measureSign(o.config.text, o.config.font, o.config.height).catch(() => null)),
+    orders.map((o) => sizeOfSign(o.config).catch(() => null)),
   );
   const specs = orders.map((o, i) => signSpec(o, sizes[i]));
   const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = orders.map((order, i) => {
@@ -100,7 +100,7 @@ export async function POST(req: Request) {
         // rows written before checkout existed, which never reach Stripe.
         unit_amount: order.priceCents ?? order.price * 100,
         product_data: {
-          name: `Svetelný nápis: ${oneLine(c.text) || "nápis"}`,
+          name: c.logo ? `Svetelné logo: ${signLabel(c)}` : `Svetelný nápis: ${oneLine(c.text) || "nápis"}`,
           description: [
             `${materialById(c.material).displayName}, ${variantLabel(c)}, 1 ks`,
             `výška ${c.height} mm`,
@@ -235,7 +235,7 @@ function signSpec(order: Order, size: { widthMm: number; heightMm: number } | nu
     : `farba ${colorLabel(c.bodyColor)}`;
   return [
     variantLabel(c),
-    `font ${font}`,
+    c.logo ? `logo ${c.logo.name}${c.logo.kind === "box" ? " — svetelný box" : ""}${c.logo.facePrint ? ", čelo s potlačou" : ""}` : `font ${font}`,
     `výška písmen ${c.height} mm`,
     size ? `celý nápis ${Math.round(size.widthMm)} × ${Math.round(size.heightMm)} mm` : null,
     `hrúbka ${depthMmFor(c.material, c.height)} mm`,
@@ -267,7 +267,7 @@ function orderMetadata(group: OrderGroup, orders: Order[], specs: string[], no: 
     );
   }
   orders.slice(0, 30).forEach((o, i) => {
-    m[`napis_${i + 1}`] = cut(`„${oneLine(o.config.text)}“ — ${materialById(o.config.material).displayName} — ${formatEur((o.priceCents ?? o.price * 100) / 100)} — ${specs[i]}`);
+    m[`napis_${i + 1}`] = cut(`„${signLabel(o.config)}“ — ${materialById(o.config.material).displayName} — ${formatEur((o.priceCents ?? o.price * 100) / 100)} — ${specs[i]}`);
   });
   return m;
 }
