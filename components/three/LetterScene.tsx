@@ -1075,24 +1075,78 @@ function NeonSign({ plate, lines, heightMm, color, glow, shade, onBounds }: Neon
 // A flat bar against the wall and two arms out to the sign's near edge, in
 // the sign's frame colour — what a svetelná vystrčka hangs on.
 
-function BladeBracket({ signHeight, reach, color }: { signHeight: number; reach: number; color: THREE.Color }) {
+// The arms reach the sign itself, not the box round it: a logo-shaped sign
+// is rarely straight along the edge by the wall, so each arm is measured — a
+// ray from the wall at its height to the first part of the sign it meets —
+// and stretched to it, a little way in. Where an arm's height finds only air
+// (a gap between letters), it moves up or down to the nearest material.
+const ARM_INSET_MM = 12;
+const ARM_TRIES = [0, 0.04, -0.04, 0.08, -0.08, 0.12, -0.12, 0.17, -0.17, 0.22, -0.22];
+
+function BladeBracket({
+  signHeight,
+  reach,
+  color,
+  sign,
+}: {
+  signHeight: number;
+  /** Where the sign's box begins — the arms' length until they are measured. */
+  reach: number;
+  color: THREE.Color;
+  /** The sign, to measure the arms against. */
+  sign: React.RefObject<THREE.Group | null>;
+}) {
   const bar = mmToUnits(36);
   const plateW = mmToUnits(70);
   const plateT = mmToUnits(10);
   const armY = signHeight * 0.3;
+  const inset = mmToUnits(ARM_INSET_MM);
+  const self = useRef<THREE.Group>(null);
+  const [arms, setArms] = useState<Array<{ y: number; len: number }>>([
+    { y: armY, len: reach + inset },
+    { y: -armY, len: reach + inset },
+  ]);
+  const tick = useRef(0);
+  useFrame(() => {
+    // The sign settles over a few frames (fonts, <Center>); measuring every
+    // few frames keeps up with it at no real cost.
+    if (tick.current++ % 12 !== 0) return;
+    const host = self.current;
+    const target = sign.current;
+    if (!host || !target) return;
+    host.updateWorldMatrix(true, false);
+    target.updateWorldMatrix(true, true);
+    const ray = new THREE.Raycaster();
+    const next = [armY, -armY].map((y0) => {
+      for (const t of ARM_TRIES) {
+        const y = y0 + t * signHeight;
+        const from = host.localToWorld(new THREE.Vector3(0, y, 0));
+        const to = host.localToWorld(new THREE.Vector3(0, y, 1));
+        ray.set(from, to.sub(from).normalize());
+        ray.far = reach + signHeight * 40;
+        const hit = ray.intersectObject(target, true)[0];
+        if (hit) return { y, len: host.worldToLocal(hit.point.clone()).z + inset };
+      }
+      return { y: y0, len: reach + inset };
+    });
+    const moved = next.some((a, i) => Math.abs(a.y - arms[i].y) > 1e-4 || Math.abs(a.len - arms[i].len) > 1e-4);
+    if (moved) setArms(next);
+  });
   const material = useMemo(
     () => new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.35 }),
     [color],
   );
   useEffect(() => () => material.dispose(), [material]);
+  const top = Math.max(...arms.map((a) => a.y));
+  const bottom = Math.min(...arms.map((a) => a.y));
   return (
-    <group>
-      <mesh position={[0, 0, plateT / 2]} material={material} castShadow receiveShadow>
-        <boxGeometry args={[plateW, armY * 2 + bar * 2.4, plateT]} />
+    <group ref={self}>
+      <mesh position={[0, (top + bottom) / 2, plateT / 2]} material={material} castShadow receiveShadow>
+        <boxGeometry args={[plateW, top - bottom + bar * 2.4, plateT]} />
       </mesh>
-      {[armY, -armY].map((y) => (
-        <mesh key={y} position={[0, y, reach / 2]} material={material} castShadow receiveShadow>
-          <boxGeometry args={[bar, bar, reach]} />
+      {arms.map((a, i) => (
+        <mesh key={i} position={[0, a.y, a.len / 2]} material={material} castShadow receiveShadow>
+          <boxGeometry args={[bar, bar, Math.max(bar, a.len)]} />
         </mesh>
       ))}
     </group>
@@ -1749,6 +1803,7 @@ function SceneContent({
   // patch of wall and stays sharp instead of smearing over metres of brick.
   const reach = Math.max(0.2, viewDistance / NOMINAL_VIEW_DISTANCE);
   const keyLight = useRef<THREE.DirectionalLight>(null);
+  const bladeSign = useRef<THREE.Group>(null);
   useEffect(() => {
     // r3f sets the shadow camera's bounds but does not rebuild its projection.
     keyLight.current?.shadow.camera.updateProjectionMatrix();
@@ -1918,8 +1973,9 @@ function SceneContent({
           within a limited arc (OrbitControls below). A projecting sign hangs
           at right angles to the wall on its bracket instead. ── */}
       <group position={blade ? [0, 0, wallZ] : [0, 0, 0]} rotation={[0, assemblyYaw, 0]}>
-      {blade && <BladeBracket signHeight={signH} reach={bladeReach + mmToUnits(25)} color={returnColor} />}
+      {blade && <BladeBracket signHeight={signH} reach={bladeReach} color={returnColor} sign={bladeSign} />}
       <group
+        ref={bladeSign}
         position={blade ? [0, 0, bladeReach + signW / 2] : [0, 0, 0]}
         rotation={[0, blade ? Math.PI / 2 : 0, 0]}
       >
