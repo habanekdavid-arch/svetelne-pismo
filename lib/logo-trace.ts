@@ -445,18 +445,7 @@ async function tracePlate(
     const phN = (y1 - y0 + 1) / ch;
     if (pwN < MIN_PART && phN < MIN_PART) continue;
     const segs = path.segments as TracedSegment[];
-    parts.push({
-      outer: {
-        x: nx(segs[0].x1),
-        y: ny(segs[0].y1),
-        segments: segs.map((sg): LogoSegment =>
-          sg.type === "Q" && sg.x3 !== undefined && sg.y3 !== undefined
-            ? { t: "Q", cx: nx(sg.x2), cy: ny(sg.y2), x: nx(sg.x3), y: ny(sg.y3) }
-            : { t: "L", x: nx(sg.x2), y: ny(sg.y2) },
-        ),
-      },
-      holes: [],
-    });
+    parts.push({ outer: smoothContour(segs, ch, nx, ny), holes: [] });
     partsArea += pwN * phN;
     maxPartW = Math.max(maxPartW, pwN);
     maxPartH = Math.max(maxPartH, phN);
@@ -765,6 +754,90 @@ async function loadPicture(file: File, longSide: number): Promise<Picture> {
     vector: isSvg,
     release: () => URL.revokeObjectURL(url),
   };
+}
+
+/**
+ * A traced panel outline, smoothed. The panel comes out of a distance
+ * transform on a pixel grid, so traced as it is its edge is a staircase —
+ * and a cut sheet of acrylic or a light box's frame has a clean, flowing
+ * edge. So the contour is resampled evenly, averaged along itself a few
+ * times (corners round off by about 2.5 % of the logo's height, the margin
+ * round the logo is many times that), thinned out and handed back as a
+ * chain of quadratic curves through the midpoints, which joins smoothly.
+ */
+function smoothContour(
+  segs: TracedSegment[],
+  ch: number,
+  nx: (x: number) => number,
+  ny: (y: number) => number,
+): LogoContour {
+  // Corner points of the traced path, in pixels.
+  const raw: Array<[number, number]> = [[segs[0].x1, segs[0].y1]];
+  for (const sg of segs) {
+    if (sg.type === "Q" && sg.x3 !== undefined && sg.y3 !== undefined) {
+      raw.push([0.25 * sg.x1 + 0.5 * sg.x2 + 0.25 * sg.x3, 0.25 * sg.y1 + 0.5 * sg.y2 + 0.25 * sg.y3]);
+      raw.push([sg.x3, sg.y3]);
+    } else raw.push([sg.x2, sg.y2]);
+  }
+  // Evenly spaced along the outline.
+  const step = Math.max(0.5, ch / 160);
+  const even: Array<[number, number]> = [];
+  let carry = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const [ax, ay] = raw[i];
+    const [bx, by] = raw[(i + 1) % raw.length];
+    const len = Math.hypot(bx - ax, by - ay);
+    let d = carry;
+    while (d < len) {
+      even.push([ax + ((bx - ax) * d) / len, ay + ((by - ay) * d) / len]);
+      d += step;
+    }
+    carry = d - len;
+  }
+  const n = even.length;
+  if (n < 8) {
+    return {
+      x: nx(segs[0].x1),
+      y: ny(segs[0].y1),
+      segments: segs.map((sg): LogoSegment =>
+        sg.type === "Q" && sg.x3 !== undefined && sg.y3 !== undefined
+          ? { t: "Q", cx: nx(sg.x2), cy: ny(sg.y2), x: nx(sg.x3), y: ny(sg.y3) }
+          : { t: "L", x: nx(sg.x2), y: ny(sg.y2) },
+      ),
+    };
+  }
+  // Averaged along itself — a closed loop, so it wraps round.
+  const half = Math.max(2, Math.round((ch * 0.025) / step));
+  let pts = even;
+  for (let pass = 0; pass < 3; pass++) {
+    const next: Array<[number, number]> = new Array(n);
+    for (let i = 0; i < n; i++) {
+      let sx = 0, sy = 0;
+      for (let k = -half; k <= half; k++) {
+        const q = pts[(i + k + n) % n];
+        sx += q[0];
+        sy += q[1];
+      }
+      next[i] = [sx / (2 * half + 1), sy / (2 * half + 1)];
+    }
+    pts = next;
+  }
+  // Thinned to a point every ~1 % of the height: plenty for a smooth curve.
+  const keep = Math.max(1, Math.round((ch / 100) / step));
+  const sparse = pts.filter((_, i) => i % keep === 0);
+  const m = sparse.length;
+  const mid = (i: number): [number, number] => {
+    const a = sparse[i % m], b = sparse[(i + 1) % m];
+    return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  };
+  const start = mid(m - 1);
+  const segments: LogoSegment[] = [];
+  for (let i = 0; i < m; i++) {
+    const c = sparse[i];
+    const e = mid(i);
+    segments.push({ t: "Q", cx: nx(c[0]), cy: ny(c[1]), x: nx(e[0]), y: ny(e[1]) });
+  }
+  return { x: nx(start[0]), y: ny(start[1]), segments };
 }
 
 type TracedSegment = { type: "L" | "Q"; x1: number; y1: number; x2: number; y2: number; x3?: number; y3?: number };
