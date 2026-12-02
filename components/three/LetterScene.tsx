@@ -917,10 +917,18 @@ type NeonSignProps = {
   color: THREE.Color;
   /** How brightly the tube glows: low by day, full at night. */
   glow: number;
+  /** How dark the panel's own shadow on the wall is — strong by day, faint at night. */
+  shade: number;
   onBounds?: (bounds: { width: number; height: number }) => void;
 };
 
-function NeonSign({ plate, lines, heightMm, color, glow, onBounds }: NeonSignProps) {
+// Where the key light comes from (see the directionalLight in SceneContent):
+// the clear panel's shadow is thrown down and to the right by the same amount.
+const NEON_KEY_DIR = new THREE.Vector3(-3.2, 4.6, 3.4).normalize();
+// Copies of the panel's shadow, spread a little, so its edge is soft.
+const NEON_SHADE_TAPS: Array<[number, number]> = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7]];
+
+function NeonSign({ plate, lines, heightMm, color, glow, shade, onBounds }: NeonSignProps) {
   const shapes = useMemo(() => logoShapeLines(plate), [plate]);
   const scale = mmToUnits(heightMm) / GLYPH_SIZE;
   const depth = mmToUnits(NEON_PLATE_MM) / scale;
@@ -980,6 +988,44 @@ function NeonSign({ plate, lines, heightMm, color, glow, onBounds }: NeonSignPro
   );
   useEffect(() => () => acrylic.dispose(), [acrylic]);
 
+  // Clear acrylic still throws a shadow: light bends at its edges and loses a
+  // little in the sheet, so the wall behind gets a pale copy of the panel with
+  // a darker rim. A shadow map knows only opaque, so it is drawn here instead —
+  // the panel's outline laid on the wall, shifted along the key light.
+  const shadeGeo = useMemo(() => {
+    const g = new THREE.ShapeGeometry(shapes.flat());
+    g.translate(-centre.x, -centre.y, 0);
+    return g;
+  }, [shapes, centre]);
+  useEffect(() => () => shadeGeo.dispose(), [shadeGeo]);
+  const wallGap = depth / 2 + mmToUnits(NEON_STANDOFF_MM) / scale;
+  const shadeAt = {
+    x: (-NEON_KEY_DIR.x / NEON_KEY_DIR.z) * wallGap,
+    y: (-NEON_KEY_DIR.y / NEON_KEY_DIR.z) * wallGap,
+    z: -wallGap + mmToUnits(1) / scale,
+  };
+  const blur = mmToUnits(3) / scale;
+  const shadeMat = useMemo(
+    () => new THREE.MeshBasicMaterial({
+      color: 0x000000,
+      transparent: true,
+      opacity: shade / NEON_SHADE_TAPS.length * 2.2,
+      depthWrite: false,
+    }),
+    [shade],
+  );
+  useEffect(() => () => shadeMat.dispose(), [shadeMat]);
+
+  // The cut edges of the sheet catch the light — they are what shows a clear
+  // panel is there at all.
+  const edges = useMemo(() => (build.geometry ? new THREE.EdgesGeometry(build.geometry, 35) : null), [build]);
+  useEffect(() => () => edges?.dispose(), [edges]);
+  const edgeMat = useMemo(
+    () => new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }),
+    [],
+  );
+  useEffect(() => () => edgeMat.dispose(), [edgeMat]);
+
   // The silicone of the flex is the colour of its light; lit, the light
   // itself — over 1, so the bloom pass turns it into a glow.
   const tube = useMemo(() => {
@@ -998,7 +1044,17 @@ function NeonSign({ plate, lines, heightMm, color, glow, onBounds }: NeonSignPro
   if (!build.geometry) return null;
   return (
     <group scale={scale}>
+      {shade > 0 && NEON_SHADE_TAPS.map(([dx, dy], i) => (
+        <mesh
+          key={`s${i}`}
+          geometry={shadeGeo}
+          material={shadeMat}
+          position={[shadeAt.x + dx * blur, shadeAt.y + dy * blur, shadeAt.z]}
+          renderOrder={-1}
+        />
+      ))}
       <mesh geometry={build.geometry} material={acrylic} castShadow={false} receiveShadow />
+      {edges && <lineSegments geometry={edges} material={edgeMat} />}
       {tubes.map((g, i) => (
         <mesh key={i} geometry={g} material={tube} castShadow />
       ))}
@@ -1841,6 +1897,7 @@ function SceneContent({
                 heightMm={debouncedHeight}
                 color={neonColor}
                 glow={neonGlow}
+                shade={isNight ? 0.07 : 0.24}
                 onBounds={setSignBounds}
               />
             ) : (
