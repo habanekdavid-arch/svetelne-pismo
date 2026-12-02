@@ -72,7 +72,7 @@ export default async function ThankYouPage({ params }: Props) {
   const steps = [
     { Icon: Mail, text: t("Potvrdenie objednávky sme poslali na {email}.", { email: group.customerEmail }) },
     installation
-      ? { Icon: Wrench, text: quote === "requested" ? t("Pripravíme cenovú ponuku s montážou. Po jej úhrade začneme vyrábať.") : t("Po prijatí platby za nápis vás budeme kontaktovať — dohodneme montáž a realizáciu: termín, detaily a cenu montáže. Výrobu začneme hneď po platbe.") }
+      ? { Icon: Wrench, text: quote === "requested" ? t("Pripravíme cenovú ponuku s montážou. Po jej úhrade začneme vyrábať.") : group.installationRequest?.price ? t("Inštalácia je súčasťou objednávky. Výrobu začneme hneď po platbe a keď bude nápis hotový, dohodneme termín montáže.") : t("Po prijatí platby za nápis vás budeme kontaktovať — dohodneme montáž a realizáciu: termín, detaily a cenu montáže. Výrobu začneme hneď po platbe.") }
       : { Icon: Clock, text: `${t(PRODUCTION_TIME)} ${t("Výrobu začneme po prijatí platby.")}` },
     ...(installation ? [] : [{ Icon: Package, text: t(afterMadeText(group.deliveryMethod)) }]),
   ];

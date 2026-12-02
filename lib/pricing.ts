@@ -4,7 +4,7 @@ import type { SignSize } from "@/lib/useSignSize";
 import { netToGross } from "@/lib/vat";
 
 // Pricing straight off the price list
-// (e-shop_rozsvietto_cennik_nova_schema_nizsie_ceny.xlsx, sheet "ceny"). A
+// (e-shop_rozsvietto_cennik_nova_schema_uprava_cien_2.12.2026.xlsx, sheet "ceny"). A
 // sign is sold by the AREA it covers — the rectangle the whole inscription
 // occupies on the wall — at a unit price that steps down at 3 m² and again at
 // 5 m². The exceptions: solid 3D print is sold by the volume of material

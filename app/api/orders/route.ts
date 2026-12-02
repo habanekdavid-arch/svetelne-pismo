@@ -20,6 +20,7 @@ import {
   type Quote,
 } from "@/lib/quote.server";
 import { isInBratislava } from "@/lib/shipping";
+import { priceInstallation } from "@/lib/installation.server";
 import { availablePaymentMethods } from "@/lib/payment.server";
 import { INSTALLATION_METHOD, isPaymentMethod, type PaymentMethodId } from "@/lib/payment-methods";
 import type { Config } from "@/lib/types";
@@ -109,10 +110,12 @@ export async function POST(req: Request) {
   }
 
   // ── Order with installation ────────────────────────────────────────────────
-  // The customer wants the sign mounted. The signs are paid for now, like any
-  // order; once the money is in, the shop gets in touch about the mounting and
-  // the job — price, date, details — which are agreed separately. What has to
-  // be right now is how to reach them and where the sign is going.
+  // The customer wants the sign mounted, and pays for the mounting with the
+  // signs: its price is worked out here from the address (lib/installation),
+  // never taken from the request — the km by road from Prievidza, the crew's
+  // time, the work, and a lift if the sign goes up high. The crew brings the
+  // sign along, so there is no courier on top. The customer has to have
+  // agreed that the electricity is theirs to provide.
   if (body?.kind === "installation") {
     const site = readAddress(body?.installation?.address);
     if (!site) {
@@ -120,6 +123,14 @@ export async function POST(req: Request) {
     }
     if (!phone) {
       return NextResponse.json({ error: "phone_required" }, { status: 400 });
+    }
+    if (body?.installation?.electricity !== true) {
+      return NextResponse.json({ error: "electricity_required" }, { status: 400 });
+    }
+    const platform = body?.installation?.platform === true;
+    const price = await priceInstallation(site, platform);
+    if (!price) {
+      return NextResponse.json({ error: "installation_address_not_found" }, { status: 422 });
     }
     const groupId = randomUUID();
     const group = await createOrderGroup({
@@ -131,8 +142,15 @@ export async function POST(req: Request) {
       deliveryMethod: INSTALLATION_METHOD,
       deliveryAddress: site,
       itemsCents: quote.itemsCents,
-      deliveryCents: 0,
+      deliveryCents: price.totalCents,
       paymentMethod: payment,
+      installationRequest: {
+        address: site,
+        note: str(body?.installation?.note, 1000) ?? "",
+        platform,
+        electricity: true,
+        price,
+      },
     });
     const { orders, previews } = await saveSigns(quote, session.userId, name, email, groupId, pictures);
     after(() => notifyPlaced(group, orders, previews));

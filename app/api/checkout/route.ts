@@ -138,8 +138,8 @@ export async function POST(req: Request) {
           currency: group.currency.toLowerCase(),
           unit_amount: group.deliveryCents,
           product_data: {
-            name: installationQuote ? "Montáž" : "Dodanie",
-            description: installationQuote ? deliveryPlace(group) ?? "Montáž u zákazníka" : deliveryName,
+            name: installationQuote ? "Inštalácia" : "Dodanie",
+            description: installationQuote ? installationDescription(group) : deliveryName,
           },
         },
       }
@@ -212,6 +212,18 @@ export async function POST(req: Request) {
 
   await attachStripeSession(group.id, checkout.id);
   return NextResponse.json({ url: checkout.url });
+}
+
+/** "Prievidza → Žilina, 74 km · 3 technici × 6 h · s plošinou" — the mounting line on the payment page. */
+function installationDescription(group: OrderGroup): string {
+  const req = group.installationRequest;
+  const place = deliveryPlace(group) ?? "u zákazníka";
+  if (!req?.price) return `Montáž — ${place}`;
+  return [
+    `${place} (${req.price.km} km z Prievidze)`,
+    "doprava, čas na ceste, 3 technici × 6 h",
+    req.platform ? "plošina 1 deň" : null,
+  ].filter(Boolean).join(" · ");
 }
 
 /** "Svetelné spredu · font Oswald Bold · výška písmen 300 mm · celý nápis 1269 × 310 mm · …" */

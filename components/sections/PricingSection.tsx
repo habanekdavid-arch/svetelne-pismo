@@ -2,46 +2,76 @@ import Link from "next/link";
 import EyebrowPill from "@/components/ui/EyebrowPill";
 import { LIGHT_BOX_LIT, LIGHT_BOX_PLAIN, MATERIALS } from "@/lib/options";
 import { MIN_PRICE_GROSS } from "@/lib/pricing";
+import { DELIVERY_PRICES } from "@/lib/shipping";
+import { CREW, HOURLY_RATE, INSTALL_HOURS, KM_RATE, PLATFORM_PER_DAY } from "@/lib/installation";
 import { netToGross, formatEur } from "@/lib/vat";
 import { getT } from "@/lib/i18n/server";
 import type { PriceTier } from "@/lib/types";
 
 // Cenník on the home page ("Ceny" in the menu). Every figure is read from the
-// same tables the configurator prices with (lib/options.ts), with VAT added
-// the same way (lib/vat.ts) — so the list and the quote can never disagree.
-// The exact price of a sign is still the configurator's: it measures the
-// letters themselves.
+// tables the configurator and the cart price with (lib/options.ts,
+// lib/shipping.ts, lib/installation.ts), VAT added the same way (lib/vat.ts) —
+// so the list and the quote can never disagree. The exact price of a sign is
+// still the configurator's: it measures the letters themselves.
 
 const BANDS = ["do 3 m²", "3 – 5 m²", "nad 5 m²"] as const;
 
-function perM2(tiers: PriceTier[] | undefined): string[] | null {
-  if (!tiers || tiers.length === 0) return null;
-  return BANDS.map((_, i) => {
-    const tier = tiers[Math.min(i, tiers.length - 1)];
-    return `${formatEur(Math.round(netToGross(tier.perM2)))}`;
-  });
+const gross = (net: number) => formatEur(Math.round(netToGross(net)));
+
+function tiers(list: PriceTier[] | undefined): string[] | null {
+  if (!list || list.length === 0) return null;
+  return BANDS.map((_, i) => gross(list[Math.min(i, list.length - 1)].perM2));
 }
 
-type Row = { name: string; lit: string[] | null; plain: string[] | null; note?: string };
+type Card = {
+  name: string;
+  tagline: string;
+  lit: string[] | null;
+  plain: string[] | null;
+  note?: string;
+};
 
 export default async function PricingSection() {
   const { t } = await getT();
 
-  const rows: Row[] = MATERIALS.map((m) => {
-    if (m.volumePricePerCm3) {
-      const cm3 = netToGross(m.volumePricePerCm3).toLocaleString("sk-SK", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
-      return { name: m.displayName, lit: null, plain: null, note: t("{price} € za cm³ vytlačeného materiálu", { price: cm3 }) };
-    }
-    return { name: m.displayName, lit: perM2(m.litPrice), plain: perM2(m.plainPrice) };
+  const cards: Card[] = MATERIALS.map((m) => ({
+    name: m.displayName,
+    tagline: m.tagline,
+    lit: m.volumePricePerCm3 ? null : tiers(m.litPrice),
+    plain: m.volumePricePerCm3 ? null : tiers(m.plainPrice),
+    note: m.volumePricePerCm3
+      ? t("{price} € za cm³ vytlačeného materiálu", {
+          price: netToGross(m.volumePricePerCm3).toLocaleString("sk-SK", { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+        })
+      : undefined,
+  }));
+  cards.push({
+    name: "Svetelný box",
+    tagline: "Logo na farebnom pozadí",
+    lit: tiers(LIGHT_BOX_LIT),
+    plain: tiers(LIGHT_BOX_PLAIN),
   });
-  rows.push({ name: "Svetelný box (logo na farebnom pozadí)", lit: perM2(LIGHT_BOX_LIT), plain: perM2(LIGHT_BOX_PLAIN) });
 
-  const cell = "px-3 py-2.5 text-right tabular-nums whitespace-nowrap";
+  const extras: Array<[string, string, string]> = [
+    [t("Osobný odber"), t("Prievidza alebo Bratislava"), t("zadarmo")],
+    [t("Kuriér DPD"), t("na vašu adresu"), formatEur(DELIVERY_PRICES.dpd)],
+    [
+      t("Inštalácia"),
+      t("{crew} technici × {hours} h + doprava {km} € / km tam aj späť a čas na ceste — presnú sumu vypočíta košík podľa adresy", {
+        crew: CREW,
+        hours: INSTALL_HOURS,
+        km: netToGross(KM_RATE).toLocaleString("sk-SK", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+      }),
+      t("od {price}", { price: formatEur(netToGross(CREW * INSTALL_HOURS * HOURLY_RATE)) }),
+    ],
+    [t("Plošina"), t("ak bude reklama vo výške"), t("{price} / deň", { price: formatEur(netToGross(PLATFORM_PER_DAY)) })],
+  ];
 
   return (
     <section id="ceny" className="px-6 py-20 md:py-28" style={{ background: "var(--color-surface)" }}>
       <div className="mx-auto max-w-6xl">
-        <div className="mx-auto mb-12 max-w-2xl text-center">
+        {/* Heading */}
+        <div className="mx-auto mb-10 max-w-2xl text-center">
           <div className="mb-4 flex justify-center">
             <EyebrowPill>{t("Ceny")}</EyebrowPill>
           </div>
@@ -49,75 +79,100 @@ export default async function PricingSection() {
             {t("Koľko stojí svetelný nápis")}
           </h2>
           <p className="mx-auto mt-4 max-w-xl leading-7" style={{ color: "var(--color-muted)" }}>
-            {t("Platíte za plochu písmen — každé písmeno v svojom obdĺžniku, medzery medzi slovami nie. Čím väčší nápis, tým nižšia cena za m². Presnú cenu vášho nápisu vypočíta konfigurátor.")}
+            {t("Platíte za plochu písmen — každé písmeno v svojom obdĺžniku, medzery medzi slovami nie. Čím väčší nápis, tým nižšia cena za m².")}
           </p>
         </div>
 
-        {/* Phones: one card per build. */}
-        <div className="grid gap-3 md:hidden">
-          {rows.map((r) => (
-            <div key={r.name} className="rounded-field p-4" style={{ border: "1px solid var(--color-border)", background: "var(--color-background)", color: "var(--color-foreground)" }}>
-              <p className="text-[15px] font-extrabold">{t(r.name)}</p>
-              {r.note ? (
-                <p className="mt-2 text-[13px]" style={{ color: "var(--color-foreground-soft)" }}>{r.note}</p>
-              ) : (
-                ([[t("Svetelné"), r.lit], [t("Nesvetelné"), r.plain]] as const).filter(([, v]) => v).map(([label, v]) => (
-                  <div key={label} className="mt-3">
-                    <p className="text-[12px] font-bold" style={{ color: "var(--color-muted)" }}>{label}</p>
-                    <div className="mt-1 grid grid-cols-3 gap-2 text-[13px]">
-                      {BANDS.map((b, i) => (
-                        <div key={b}>
-                          <div className="text-[11px]" style={{ color: "var(--color-muted)" }}>{t(b)}</div>
-                          <div className="font-bold tabular-nums">{v![i]}</div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
+        {/* Three facts */}
+        <div className="mx-auto mb-10 flex max-w-3xl flex-wrap justify-center gap-2">
+          {[
+            t("Ceny za m² vrátane DPH"),
+            t("Svetelné spredu aj zozadu za rovnakú cenu"),
+            t("Najmenej {price} za nápis", { price: formatEur(MIN_PRICE_GROSS) }),
+          ].map((f) => (
+            <span
+              key={f}
+              className="rounded-full px-4 py-1.5 text-[13px] font-semibold"
+              style={{ background: "var(--color-background)", border: "1px solid var(--color-border)", color: "var(--color-foreground-soft)" }}
+            >
+              {f}
+            </span>
           ))}
         </div>
 
-        <div className="hidden overflow-x-auto rounded-field md:block" style={{ border: "1px solid var(--color-border)", background: "var(--color-background)" }}>
-          <table className="w-full min-w-[720px] border-collapse text-[14px]" style={{ color: "var(--color-foreground)" }}>
-            <thead>
-              <tr style={{ borderBottom: "1px solid var(--color-border)" }}>
-                <th rowSpan={2} className="px-4 py-3 text-left font-extrabold">{t("Prevedenie")}</th>
-                <th colSpan={3} className="px-3 pt-3 text-center font-extrabold">{t("Svetelné")}</th>
-                <th colSpan={3} className="px-3 pt-3 text-center font-extrabold" style={{ borderLeft: "1px solid var(--color-border)" }}>{t("Nesvetelné")}</th>
-              </tr>
-              <tr className="text-[12px]" style={{ color: "var(--color-muted)", borderBottom: "1px solid var(--color-border)" }}>
-                {BANDS.map((b) => <th key={`l${b}`} className="px-3 pb-3 text-right font-semibold">{t(b)}</th>)}
-                {BANDS.map((b, i) => (
-                  <th key={`p${b}`} className="px-3 pb-3 text-right font-semibold" style={i === 0 ? { borderLeft: "1px solid var(--color-border)" } : undefined}>{t(b)}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.name} style={{ borderBottom: "1px solid var(--color-border)" }}>
-                  <td className="px-4 py-2.5 font-bold">{t(r.name)}</td>
-                  {r.note ? (
-                    <td colSpan={6} className="px-3 py-2.5 text-center" style={{ color: "var(--color-foreground-soft)" }}>{r.note}</td>
-                  ) : (
-                    <>
-                      {(r.lit ?? BANDS.map(() => "—")).map((v, i) => <td key={`l${i}`} className={cell}>{v}</td>)}
-                      {(r.plain ?? BANDS.map(() => "—")).map((v, i) => (
-                        <td key={`p${i}`} className={cell} style={i === 0 ? { borderLeft: "1px solid var(--color-border)" } : undefined}>{v}</td>
-                      ))}
-                    </>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        {/* One card per build */}
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {cards.map((c) => (
+            <article
+              key={c.name}
+              className="flex flex-col rounded-field p-5"
+              style={{ background: "var(--color-background)", border: "1px solid var(--color-border)" }}
+            >
+              <p className="text-[11px] font-bold uppercase tracking-wide" style={{ color: "var(--color-accent-text)" }}>
+                {t(c.tagline)}
+              </p>
+              <h3 className="mt-1 text-lg font-extrabold tracking-tight" style={{ color: "var(--color-foreground)" }}>
+                {t(c.name)}
+              </h3>
+
+              {c.note ? (
+                <div className="mt-4 flex flex-1 items-center rounded-xl px-4 py-3" style={{ background: "var(--color-surface)" }}>
+                  <p className="text-sm font-bold" style={{ color: "var(--color-foreground)" }}>{c.note}</p>
+                </div>
+              ) : (
+                <div className="mt-4 space-y-3">
+                  {([["lit", t("Svetelné"), c.lit], ["plain", t("Nesvetelné"), c.plain]] as const).map(([kind, label, v]) => (
+                    <div key={kind}>
+                      <p className="mb-1.5 flex items-center gap-1.5 text-[12px] font-bold" style={{ color: "var(--color-muted)" }}>
+                        <span
+                          className="h-2 w-2 rounded-full"
+                          style={{ background: kind === "lit" ? "var(--accent)" : "var(--color-border-strong)" }}
+                          aria-hidden="true"
+                        />
+                        {label}
+                      </p>
+                      {v ? (
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {BANDS.map((b, i) => (
+                            <div key={b} className="rounded-lg px-2 py-1.5 text-center" style={{ background: "var(--color-surface)" }}>
+                              <div className="text-[10px]" style={{ color: "var(--color-muted)" }}>{t(b)}</div>
+                              <div className="text-[14px] font-extrabold tabular-nums" style={{ color: "var(--color-foreground)" }}>{v[i]}</div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="rounded-lg px-2 py-2 text-center text-[12px]" style={{ background: "var(--color-surface)", color: "var(--color-muted)" }}>
+                          {t("v tomto prevedení sa nevyrába")}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </article>
+          ))}
         </div>
 
-        <div className="mt-6 grid gap-3 text-[13px] leading-6 sm:grid-cols-3" style={{ color: "var(--color-muted)" }}>
-          <p>{t("Ceny sú za m² vrátane 23 % DPH. Svetelné spredu aj zozadu stoja rovnako.")}</p>
-          <p>{t("Najnižšia cena za jeden nápis je {price}.", { price: formatEur(MIN_PRICE_GROSS) })}</p>
-          <p>{t("Doprava: osobný odber v Prievidzi alebo v Bratislave zadarmo, kuriér DPD 18,45 €.")}</p>
+        {/* Delivery, mounting, lift */}
+        <div className="mt-10 overflow-hidden rounded-field" style={{ background: "var(--color-background)", border: "1px solid var(--color-border)" }}>
+          <p className="px-5 pt-4 text-[13px] font-extrabold" style={{ color: "var(--color-foreground)" }}>
+            {t("Doprava a montáž")}
+          </p>
+          <div>
+            {extras.map(([name, sub, price], i) => (
+              <div
+                key={name}
+                className="flex items-center justify-between gap-4 px-5 py-3"
+                style={i > 0 ? { borderTop: "1px solid var(--color-border)" } : undefined}
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-bold" style={{ color: "var(--color-foreground)" }}>{name}</p>
+                  <p className="text-[12px] leading-5" style={{ color: "var(--color-muted)" }}>{sub}</p>
+                </div>
+                <p className="shrink-0 text-sm font-extrabold tabular-nums" style={{ color: "var(--color-foreground)" }}>{price}</p>
+              </div>
+            ))}
+          </div>
         </div>
 
         <div className="mt-8 flex justify-center">

@@ -10,6 +10,7 @@ import { PAYMENT_METHOD_LABEL, type PaymentMethodId } from "@/lib/payment-method
 import { generateClientOrderId, trackPurchase } from "@/lib/analytics";
 import { notifySessionChange, onSessionChange } from "@/lib/session-client";
 import { formatEur } from "@/lib/vat";
+import { ELECTRICITY_NOTICE, PLATFORM_PER_DAY, type InstallationPrice } from "@/lib/installation";
 import { usePriceAccess, PRICE_PLACEHOLDER } from "@/lib/price-access";
 import { capturePreview } from "@/lib/sign-preview";
 import { EMPTY_PROFILE, type UserProfile } from "@/lib/profile";
@@ -67,7 +68,7 @@ type Props = {
   onQuoted?: (prices: number[] | null) => void;
 };
 
-type Errors = Partial<Record<"name" | "phone" | "billing" | "company" | "address" | "site" | "payment", string>>;
+type Errors = Partial<Record<"name" | "phone" | "billing" | "company" | "address" | "site" | "electricity" | "payment", string>>;
 
 export default function CheckoutPanel({ items, isOpen, onPlaced, onQuoted }: Props) {
   const t = useT();
@@ -131,6 +132,44 @@ export default function CheckoutPanel({ items, isOpen, onPlaced, onQuoted }: Pro
   const [wantsInstall, setWantsInstall] = useState(false);
   const [site, setSite] = useState<DeliveryAddress>(emptyAddress());
   const [installNote, setInstallNote] = useState("");
+  // A lift for a sign up high — optional, 350 € a day.
+  const [platform, setPlatform] = useState(false);
+  // "Svetelné reklamy budú pripojené na predpripravený elektrický kábel…" — has to be ticked.
+  const [electricity, setElectricity] = useState(false);
+  // The mounting's price for the address typed in (lib/installation.ts) —
+  // shown here, worked out again by the server when the order is placed.
+  const [installPrice, setInstallPrice] = useState<InstallationPrice | null>(null);
+  const [installState, setInstallState] = useState<"idle" | "loading" | "notFound" | "failed">("idle");
+  const siteKey = JSON.stringify(site);
+  /* eslint-disable react-hooks/set-state-in-effect -- the price follows the address as it is typed */
+  useEffect(() => {
+    if (!wantsInstall || !isComplete(site)) {
+      setInstallPrice(null);
+      setInstallState("idle");
+      return;
+    }
+    let cancelled = false;
+    setInstallState("loading");
+    const timer = setTimeout(() => {
+      fetch("/api/installation-quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ address: site, platform }),
+      })
+        .then(async (r) => {
+          if (cancelled) return;
+          if (r.status === 422) { setInstallPrice(null); setInstallState("notFound"); return; }
+          if (!r.ok) throw new Error(String(r.status));
+          const data = await r.json();
+          setInstallPrice(data.price as InstallationPrice);
+          setInstallState("idle");
+        })
+        .catch(() => { if (!cancelled) { setInstallPrice(null); setInstallState("failed"); } });
+    }, 700);
+    return () => { cancelled = true; clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantsInstall, siteKey, platform]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // Rebuilt from the cart lines, so the lines are what the quote depends on.
   const itemsKey = JSON.stringify(configs);
@@ -173,7 +212,8 @@ export default function CheckoutPanel({ items, isOpen, onPlaced, onQuoted }: Pro
   const paymentMethods = quote?.paymentMethods ?? [];
 
   const itemsPrice = quote ? quote.itemsCents / 100 : items.reduce((s, i) => s + i.price, 0);
-  const deliveryPrice = carrier?.price ?? 0;
+  // With a mounting the crew brings the sign along: the mounting replaces the courier.
+  const deliveryPrice = wantsInstall ? (installPrice ? installPrice.totalCents / 100 : 0) : (carrier?.price ?? 0);
   const total = itemsPrice + deliveryPrice;
 
   // ── Placing it ───────────────────────────────────────────────────────────
@@ -190,11 +230,15 @@ export default function CheckoutPanel({ items, isOpen, onPlaced, onQuoted }: Pro
     if (!phone.trim()) e.phone = t("Zadajte telefón");
     if (!isComplete(billing)) e.billing = t("Vyplňte celú fakturačnú adresu");
     if (isCompany && (!profile.companyName.trim() || !profile.ico.trim())) e.company = t("Vyplňte názov firmy a IČO");
-    if (carrier?.needsAddress && !isComplete(address)) e.address = t("Vyplňte celú adresu");
-    else if (carrier?.id === "pickup-bratislava" && !isInBratislava(address.city)) {
-      e.address = t("Osobne odovzdávame len v Bratislave");
+    if (!wantsInstall) {
+      if (carrier?.needsAddress && !isComplete(address)) e.address = t("Vyplňte celú adresu");
+      else if (carrier?.id === "pickup-bratislava" && !isInBratislava(address.city)) {
+        e.address = t("Osobne odovzdávame len v Bratislave");
+      }
     }
     if (wantsInstall && !isComplete(site)) e.site = t("Vyplňte celú adresu miesta inštalácie");
+    else if (wantsInstall && !installPrice) e.site = t("Adresu sa nepodarilo nájsť na mape — skontrolujte ju prosím.");
+    if (wantsInstall && !electricity) e.electricity = t("Potvrďte prosím informáciu o elektrickom prívode");
     if (paymentMethods.length > 0 && !payment) e.payment = t("Vyberte spôsob platby");
     setErrors(e);
     // Account problems are inside the collapsed summary — open it.
@@ -235,21 +279,32 @@ export default function CheckoutPanel({ items, isOpen, onPlaced, onQuoted }: Pro
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          kind: "standard",
-          items: configs,
-          previews,
-          name: name.trim(),
-          email: user?.email,
-          phone: phone.trim(),
-          delivery: {
-            method,
-            address: carrier?.needsAddress ? address : null,
-          },
-          installationRequest: wantsInstall ? { address: site, note: installNote.trim() } : null,
-          payment,
-          terms,
-        }),
+        body: JSON.stringify(wantsInstall
+          ? {
+              kind: "installation",
+              items: configs,
+              previews,
+              name: name.trim(),
+              email: user?.email,
+              phone: phone.trim(),
+              installation: { address: site, note: installNote.trim(), platform, electricity },
+              payment,
+              terms,
+            }
+          : {
+              kind: "standard",
+              items: configs,
+              previews,
+              name: name.trim(),
+              email: user?.email,
+              phone: phone.trim(),
+              delivery: {
+                method,
+                address: carrier?.needsAddress ? address : null,
+              },
+              payment,
+              terms,
+            }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => null);
@@ -341,7 +396,11 @@ export default function CheckoutPanel({ items, isOpen, onPlaced, onQuoted }: Pro
       {/* ── 1. Doručenie ─────────────────────────────────────────────── */}
       <div>
         <Step n={1}>{t("Doručenie")}</Step>
-        {!quote ? (
+        {wantsInstall ? (
+          <div className="rounded-2xl px-3 py-2.5 text-xs leading-5" style={{ background: "var(--color-surface)", border: "1px solid var(--color-border)", color: "var(--color-muted)" }}>
+            {t("Nápis vám privezieme a namontujeme — doprava je súčasťou inštalácie (krok 4).")}
+          </div>
+        ) : !quote ? (
           quoteFailed ? (
             <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
               {t("Ceny sa nepodarilo načítať.")}
@@ -369,7 +428,7 @@ export default function CheckoutPanel({ items, isOpen, onPlaced, onQuoted }: Pro
           </div>
         )}
 
-        {carrier && (
+        {carrier && !wantsInstall && (
           <>
             <p className="mt-2 text-xs leading-5" style={{ color: "var(--color-muted)" }}>
               {t(carrier.description)}
@@ -386,7 +445,7 @@ export default function CheckoutPanel({ items, isOpen, onPlaced, onQuoted }: Pro
             </div>
           </>
         )}
-        {carrier?.needsAddress && (
+        {carrier?.needsAddress && !wantsInstall && (
           <div className="mt-2 rounded-2xl p-3" style={{ background: "var(--color-surface)", border: "1px solid var(--color-border)" }}>
             <Sub>
               {carrier.id === "freight"
@@ -543,13 +602,16 @@ export default function CheckoutPanel({ items, isOpen, onPlaced, onQuoted }: Pro
         )}
       </div>
 
-      {/* ── 4. Dopyt na cenu za inštaláciu ───────────────────────────── */}
+      {/* ── 4. Inštalácia ─────────────────────────────────────────────
+          Priced from the address (lib/installation.ts) and paid with the
+          order: km by road from Prievidza, the crew's time, the work, and a
+          lift if the customer ticks it. ── */}
       <div>
-        <Step n={4}>{t("Dopyt na cenu za inštaláciu")}</Step>
+        <Step n={4}>{t("Inštalácia")}</Step>
         <div
           className="rounded-2xl p-3 transition-colors"
           style={{
-            border: `2px solid ${errors.site ? "#f87171" : wantsInstall ? "var(--accent)" : "var(--color-border)"}`,
+            border: `2px solid ${errors.site || errors.electricity ? "#f87171" : wantsInstall ? "var(--accent)" : "var(--color-border)"}`,
             background: wantsInstall ? "color-mix(in srgb, var(--accent) 6%, transparent)" : "var(--color-background)",
           }}
         >
@@ -561,14 +623,66 @@ export default function CheckoutPanel({ items, isOpen, onPlaced, onQuoted }: Pro
                 <WrenchIcon /> {t("Máte záujem aj o inštaláciu?")}
               </span>
               <span className="mt-1 block text-[11px] leading-4" style={{ color: "var(--color-muted)" }}>
-                {t("V prípade, že máte záujem aj inštaláciu nápisu, vyplňte prosím údaje o mieste inštalácie a my Vám pošleme cenovú ponuku.")}
+                {t("Nápis privezieme a namontujeme. Cenu vypočítame podľa adresy — vzdialenosť z Prievidze, čas na ceste a montáž.")}
               </span>
             </span>
           </label>
           {wantsInstall && (
-            <div className="mt-3 space-y-2">
-              <Sub>{t("Miesto inštalácie")}</Sub>
-              <AddressFields value={site} onChange={setSite} error={errors.site} />
+            <div className="mt-3 space-y-3">
+              <div>
+                <Sub>{t("Miesto inštalácie")}</Sub>
+                <AddressFields value={site} onChange={setSite} error={errors.site} />
+              </div>
+
+              {/* The price, as soon as the address is complete. */}
+              <div className="rounded-xl px-3 py-2.5 text-xs" style={{ background: "var(--color-background)", border: "1px solid var(--color-border)" }}>
+                {!isComplete(site) ? (
+                  <p style={{ color: "var(--color-muted)" }}>{t("Po vyplnení adresy tu uvidíte cenu inštalácie.")}</p>
+                ) : installState === "loading" ? (
+                  <p className="animate-pulse" style={{ color: "var(--color-muted)" }}>{t("Počítam vzdialenosť a cenu…")}</p>
+                ) : installState === "notFound" ? (
+                  <p className="text-red-600">{t("Adresu sa nepodarilo nájsť na mape — skontrolujte ulicu, PSČ a mesto.")}</p>
+                ) : installState === "failed" || !installPrice ? (
+                  <p className="text-red-600">{t("Cenu inštalácie sa teraz nepodarilo vypočítať. Skúste to prosím o chvíľu.")}</p>
+                ) : (
+                  <div className="space-y-1" style={{ color: "var(--color-muted)" }}>
+                    <PriceRow label={t("Vzdialenosť z Prievidze")} value={`${installPrice.km} km${installPrice.estimated ? ` (${t("odhad")})` : ""}`} />
+                    <PriceRow label={t("Doprava ({km} km tam aj späť)", { km: installPrice.km })} value={canSeePrice ? formatEur(installPrice.travelCents / 100) : <Blurred />} />
+                    <PriceRow label={t("Čas na ceste")} value={canSeePrice ? formatEur(installPrice.timeCents / 100) : <Blurred />} />
+                    <PriceRow label={t("Montáž (3 technici × 6 h)")} value={canSeePrice ? formatEur(installPrice.workCents / 100) : <Blurred />} />
+                    {platform && <PriceRow label={t("Plošina (1 deň)")} value={canSeePrice ? formatEur(installPrice.platformCents / 100) : <Blurred />} />}
+                    <div className="mt-1.5 flex justify-between border-t pt-1.5 text-[13px] font-extrabold" style={{ borderColor: "var(--color-border)", color: "var(--color-foreground)" }}>
+                      <span>{t("Inštalácia s DPH")}</span>
+                      <span>{canSeePrice ? formatEur(installPrice.totalCents / 100) : <Blurred />}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2.5" style={{ border: `1px solid ${platform ? "var(--accent)" : "var(--color-border)"}`, background: "var(--color-background)" }}>
+                <CheckBox checked={platform} />
+                <input type="checkbox" checked={platform} onChange={(e) => setPlatform(e.target.checked)} className="sr-only" />
+                <span className="flex-1 text-xs leading-5" style={{ color: "var(--color-foreground)" }}>
+                  <span className="font-bold">{t("Plošina")}</span>
+                  <span style={{ color: "var(--color-muted)" }}>
+                    {" — "}{t("ak bude reklama vo výške. {price} € / deň + DPH, pripočíta sa k cene.", { price: PLATFORM_PER_DAY })}
+                  </span>
+                </span>
+              </label>
+
+              <label
+                className="flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2.5"
+                style={{ border: `1px solid ${errors.electricity ? "#f87171" : electricity ? "var(--accent)" : "var(--color-border)"}`, background: "var(--color-background)" }}
+              >
+                <CheckBox checked={electricity} />
+                <input type="checkbox" checked={electricity} onChange={(e) => setElectricity(e.target.checked)} className="sr-only" />
+                <span className="flex-1 text-xs leading-5" style={{ color: "var(--color-foreground)" }}>
+                  <span className="font-bold">{t("Informácia")}</span>
+                  <span style={{ color: "var(--color-muted)" }}>{" — "}{t(ELECTRICITY_NOTICE)}</span>
+                </span>
+              </label>
+              {errors.electricity && <Err>{errors.electricity}</Err>}
+
               <label className="block">
                 <span className="mb-1 block text-[10px] font-black tracking-wide" style={{ color: "var(--color-muted)" }}>
                   {t("Poznámka (nepovinné)")}
@@ -578,14 +692,11 @@ export default function CheckoutPanel({ items, isOpen, onPlaced, onQuoted }: Pro
                   onChange={(e) => setInstallNote(e.target.value)}
                   rows={2}
                   maxLength={1000}
-                  placeholder={t("Napr. typ steny alebo fasády, výška umiestnenia, prívod elektriny…")}
+                  placeholder={t("Napr. typ steny alebo fasády, výška umiestnenia…")}
                   className="w-full resize-none rounded-lg px-3 py-2 text-sm outline-none"
                   style={{ background: "var(--color-background)", border: "1px solid var(--color-border)", color: "var(--color-foreground)" }}
                 />
               </label>
-              <p className="text-[11px] leading-4" style={{ color: "var(--color-muted)" }}>
-                {t("Teraz platíte len za nápis a dopravu. Inštaláciu vám nacenime zvlášť.")}
-              </p>
             </div>
           )}
         </div>
@@ -630,21 +741,22 @@ export default function CheckoutPanel({ items, isOpen, onPlaced, onQuoted }: Pro
             <span>{t("Výroba ({count})", { count: countLabel })}</span>
             <span className="font-semibold">{canSeePrice ? formatEur(itemsPrice) : <Blurred />}</span>
           </div>
-          <div className="flex justify-between" style={{ color: "var(--color-muted)" }}>
-            <span>{t("Doprava")}</span>
-            <span className="font-semibold">{carrier ? t(carrier.priceLabel) : "—"}</span>
-          </div>
-          {wantsInstall && (
+          {wantsInstall ? (
             <div className="flex justify-between" style={{ color: "var(--color-muted)" }}>
-              <span>{t("Inštalácia")}</span>
-              <span className="font-semibold">{t("cenová ponuka zvlášť")}</span>
+              <span>{platform ? t("Inštalácia s plošinou") : t("Inštalácia")}</span>
+              <span className="font-semibold">{installPrice ? (canSeePrice ? formatEur(installPrice.totalCents / 100) : <Blurred />) : "—"}</span>
+            </div>
+          ) : (
+            <div className="flex justify-between" style={{ color: "var(--color-muted)" }}>
+              <span>{t("Doprava")}</span>
+              <span className="font-semibold">{carrier ? t(carrier.priceLabel) : "—"}</span>
             </div>
           )}
           <div
             className="mt-2 flex justify-between border-t pt-2 text-base font-extrabold"
             style={{ borderColor: "var(--color-border)", color: "var(--color-foreground)" }}
           >
-            <span>{carrier?.price === null ? t("Za nápisy s DPH") : t("Celkom s DPH")}</span>
+            <span>{!wantsInstall && carrier?.price === null ? t("Za nápisy s DPH") : t("Celkom s DPH")}</span>
             <span>{canSeePrice ? formatEur(total) : <Blurred />}</span>
           </div>
         </div>
@@ -680,6 +792,15 @@ export default function CheckoutPanel({ items, isOpen, onPlaced, onQuoted }: Pro
 }
 
 // ── Pieces ────────────────────────────────────────────────────────────────────
+
+function PriceRow({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <span>{label}</span>
+      <span className="font-semibold tabular-nums" style={{ color: "var(--color-foreground)" }}>{value}</span>
+    </div>
+  );
+}
 
 function Blurred() {
   const t = useT();
