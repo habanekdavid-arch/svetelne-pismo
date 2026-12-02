@@ -623,7 +623,7 @@ export default function CheckoutPanel({ items, isOpen, onPlaced, onQuoted }: Pro
                 <WrenchIcon /> {t("Máte záujem aj o inštaláciu?")}
               </span>
               <span className="mt-1 block text-[11px] leading-4" style={{ color: "var(--color-muted)" }}>
-                {t("Nápis privezieme a namontujeme. Cenu vypočítame podľa adresy — vzdialenosť z Prievidze, čas na ceste a montáž.")}
+                {t("Nápis privezieme a namontujeme. Cenu vypočítame podľa adresy.")}
               </span>
             </span>
           </label>
@@ -647,9 +647,9 @@ export default function CheckoutPanel({ items, isOpen, onPlaced, onQuoted }: Pro
                 ) : (
                   <div className="space-y-1" style={{ color: "var(--color-muted)" }}>
                     <PriceRow label={t("Vzdialenosť z Prievidze")} value={`${installPrice.km} km${installPrice.estimated ? ` (${t("odhad")})` : ""}`} />
-                    <PriceRow label={t("Doprava ({km} km tam aj späť)", { km: installPrice.km })} value={canSeePrice ? formatEur(installPrice.travelCents / 100) : <Blurred />} />
-                    <PriceRow label={t("Čas na ceste")} value={canSeePrice ? formatEur(installPrice.timeCents / 100) : <Blurred />} />
-                    <PriceRow label={t("Montáž (3 technici × 6 h)")} value={canSeePrice ? formatEur(installPrice.workCents / 100) : <Blurred />} />
+                    <p className="text-[11px] leading-4">{t("Doprava sa počíta za cestu tam aj späť — kilometre a čas montážnikov na ceste.")}</p>
+                    <PriceRow label={t("Doprava")} value={canSeePrice ? formatEur((installPrice.travelCents + installPrice.timeCents) / 100) : <Blurred />} />
+                    <PriceRow label={t("Montáž")} value={canSeePrice ? formatEur(installPrice.workCents / 100) : <Blurred />} />
                     {platform && <PriceRow label={t("Plošina (1 deň)")} value={canSeePrice ? formatEur(installPrice.platformCents / 100) : <Blurred />} />}
                     <div className="mt-1.5 flex justify-between border-t pt-1.5 text-[13px] font-extrabold" style={{ borderColor: "var(--color-border)", color: "var(--color-foreground)" }}>
                       <span>{t("Inštalácia s DPH")}</span>

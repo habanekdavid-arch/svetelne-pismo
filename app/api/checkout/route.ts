@@ -214,14 +214,14 @@ export async function POST(req: Request) {
   return NextResponse.json({ url: checkout.url });
 }
 
-/** "Prievidza → Žilina, 74 km · 3 technici × 6 h · s plošinou" — the mounting line on the payment page. */
+/** "Hlavná 12, Žilina (74 km z Prievidze) · doprava a montáž · plošina 1 deň" — the mounting line on the payment page. */
 function installationDescription(group: OrderGroup): string {
   const req = group.installationRequest;
   const place = deliveryPlace(group) ?? "u zákazníka";
   if (!req?.price) return `Montáž — ${place}`;
   return [
     `${place} (${req.price.km} km z Prievidze)`,
-    "doprava, čas na ceste, 3 technici × 6 h",
+    "doprava a montáž",
     req.platform ? "plošina 1 deň" : null,
   ].filter(Boolean).join(" · ");
 }
