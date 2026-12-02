@@ -1016,15 +1016,6 @@ function NeonSign({ plate, lines, heightMm, color, glow, shade, onBounds }: Neon
   );
   useEffect(() => () => shadeMat.dispose(), [shadeMat]);
 
-  // The cut edges of the sheet catch the light — they are what shows a clear
-  // panel is there at all.
-  const edges = useMemo(() => (build.geometry ? new THREE.EdgesGeometry(build.geometry, 35) : null), [build]);
-  useEffect(() => () => edges?.dispose(), [edges]);
-  const edgeMat = useMemo(
-    () => new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }),
-    [],
-  );
-  useEffect(() => () => edgeMat.dispose(), [edgeMat]);
 
   // The silicone of the flex is the colour of its light; lit, the light
   // itself — over 1, so the bloom pass turns it into a glow.
@@ -1054,7 +1045,6 @@ function NeonSign({ plate, lines, heightMm, color, glow, shade, onBounds }: Neon
         />
       ))}
       <mesh geometry={build.geometry} material={acrylic} castShadow={false} receiveShadow />
-      {edges && <lineSegments geometry={edges} material={edgeMat} />}
       {tubes.map((g, i) => (
         <mesh key={i} geometry={g} material={tube} castShadow />
       ))}
