@@ -141,9 +141,8 @@ function installationBlock(group: OrderGroup, forShop: boolean): string {
     ${rows([
       ["Miesto inštalácie", esc(formatAddress(req.address))],
       ["Vzdialenosť z Prievidze", `${pr.km} km${pr.estimated ? " (odhad)" : ""}`],
-      ["Doprava", eur(pr.travelCents)],
-      ["Čas na ceste", eur(pr.timeCents)],
-      ["Montáž (3 technici × 6 h)", eur(pr.workCents)],
+      ["Doprava (tam aj späť)", eur(pr.travelCents + pr.timeCents)],
+      ["Montáž", eur(pr.workCents)],
       ["Plošina (1 deň)", req.platform ? eur(pr.platformCents) : null],
       ["Elektrina", req.electricity ? "zákazník potvrdil, že prívod elektriny zabezpečí" : null],
       ["Poznámka", req.note ? esc(req.note) : null],

@@ -3,7 +3,7 @@ import EyebrowPill from "@/components/ui/EyebrowPill";
 import { LIGHT_BOX_LIT, LIGHT_BOX_PLAIN, MATERIALS } from "@/lib/options";
 import { MIN_PRICE_GROSS } from "@/lib/pricing";
 import { DELIVERY_PRICES } from "@/lib/shipping";
-import { CREW, HOURLY_RATE, INSTALL_HOURS, KM_RATE, PLATFORM_PER_DAY } from "@/lib/installation";
+import { CREW, HOURLY_RATE, INSTALL_HOURS, PLATFORM_PER_DAY } from "@/lib/installation";
 import { netToGross, formatEur } from "@/lib/vat";
 import { getT } from "@/lib/i18n/server";
 import type { PriceTier } from "@/lib/types";
@@ -57,11 +57,7 @@ export default async function PricingSection() {
     [t("Kuriér DPD"), t("na vašu adresu"), formatEur(DELIVERY_PRICES.dpd)],
     [
       t("Inštalácia"),
-      t("{crew} technici × {hours} h + doprava {km} € / km tam aj späť a čas na ceste — presnú sumu vypočíta košík podľa adresy", {
-        crew: CREW,
-        hours: INSTALL_HOURS,
-        km: netToGross(KM_RATE).toLocaleString("sk-SK", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-      }),
+      t("montáž + doprava podľa vzdialenosti z Prievidze — presnú sumu vypočíta košík podľa adresy"),
       t("od {price}", { price: formatEur(netToGross(CREW * INSTALL_HOURS * HOURLY_RATE)) }),
     ],
     [t("Plošina"), t("ak bude reklama vo výške"), t("{price} / deň", { price: formatEur(netToGross(PLATFORM_PER_DAY)) })],
