@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { getUserSession } from "@/lib/user-auth";
 import { getOrderGroup, groupOrderNumber, listOrdersForGroup, payDeadline, payWindowClosed } from "@/lib/orders";
 import { formatDate } from "@/lib/dates";
-import { oneLine } from "@/lib/sign-text";
+import { signLabel } from "@/lib/sign-text";
 import { materialById } from "@/lib/options";
 import { formatEur } from "@/lib/vat";
 import { bankAccount, variableSymbol } from "@/lib/bank";
@@ -78,7 +78,7 @@ export default async function UnfinishedOrderPage({ params }: { params: Promise<
             {orders.map((o) => (
               <li key={o.id} className="flex items-start justify-between gap-3 text-sm">
                 <span>
-                  <span className="font-bold" style={{ color: "var(--color-foreground)" }}>{oneLine(o.config.text) || t("Nápis")}</span>
+                  <span className="font-bold" style={{ color: "var(--color-foreground)" }}>{signLabel(o.config) || t("Nápis")}</span>
                   <span className="block text-xs" style={{ color: "var(--color-muted)" }}>
                     {t(materialById(o.config.material).displayName)} · {t("výška písmen {mm} mm", { mm: o.config.height })}
                   </span>

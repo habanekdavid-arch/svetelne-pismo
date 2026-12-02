@@ -25,6 +25,7 @@ import {
   variantLabel,
 } from "@/lib/options";
 import { formatEur } from "@/lib/vat";
+import { signLabel } from "@/lib/sign-text";
 import StatusBadge from "@/components/orders/StatusBadge";
 import AdminOrderActions from "@/components/admin/AdminOrderActions";
 import PreviewImage from "@/components/orders/PreviewImage";
@@ -175,22 +176,38 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
           </Card>
 
           {/* The sign */}
-          <Card title="Nápis">
+          <Card title={order.config.logo ? "Logo" : "Nápis"}>
             {hasPreview && (
               <PreviewImage
                 src={`/api/orders/${order.id}/preview`}
-                alt={`Náhľad nápisu ${order.config.text}`}
+                alt={`Náhľad nápisu ${signLabel(order.config)}`}
                 className="mb-4 rounded-2xl border border-[var(--color-border)]"
               />
             )}
             <p className="whitespace-pre-line text-xl font-extrabold" style={{ color: "var(--color-foreground)" }}>
-              {order.config.text}
+              {order.config.logo ? signLabel(order.config) : order.config.text}
             </p>
+            {order.config.logo && (
+              <a
+                href={`/api/admin/order-logo/${order.config.logo.id}`}
+                className="mt-2 inline-block rounded-full px-4 py-2 text-xs font-bold"
+                style={{ background: "var(--accent)", color: "var(--accent-foreground)" }}
+              >
+                Stiahnuť súbor loga
+              </a>
+            )}
             <dl className="mt-4 space-y-1.5">
               <SpecLine label="Svietenie" value={variantLabel(order.config)} />
               <SpecLine label="Prevedenie" value={material?.displayName ?? order.config.material} />
-              <SpecLine label="Font" value={font?.name ?? order.config.font} />
-              <SpecLine label="Výška písmen" value={`${order.config.height} mm`} />
+              {order.config.logo ? (
+                <>
+                  <SpecLine label="Vyhotovenie" value={order.config.logo.kind === "box" ? "svetelný box (logo s pozadím)" : "vyrezané logo"} />
+                  <SpecLine label="Čelo" value={order.config.logo.facePrint ? "potlač z loga" : "jednofarebné"} />
+                </>
+              ) : (
+                <SpecLine label="Font" value={font?.name ?? order.config.font} />
+              )}
+              <SpecLine label={order.config.logo ? "Výška loga" : "Výška písmen"} value={`${order.config.height} mm`} />
               <SpecLine label="Hrúbka" value={`${depthMmFor(order.config.material, order.config.height)} mm`} />
               {hasSeparateFace(order.config.material) ? (
                 <>
@@ -216,7 +233,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
                 {siblings.map((s) => (
                   <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 text-sm">
                     <Link href={`/admin/objednavka/${s.id}`} className="font-bold underline" style={{ color: "var(--color-foreground)" }}>
-                      {s.number} — {s.config.text.replace(/\n/g, " / ")}
+                      {s.number} — {signLabel(s.config)}
                     </Link>
                     <span style={{ color: "var(--color-muted)" }}>{formatEur(s.price)}</span>
                   </li>

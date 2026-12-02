@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { oneLine } from "@/lib/sign-text";
+import { signLabel } from "@/lib/sign-text";
 import Link from "next/link";
 import { useCart, describeConfig } from "@/lib/cart-context";
 import { MATERIALS, fontOptions, faceColorOf } from "@/lib/options";
@@ -163,10 +163,10 @@ export default function CartSidebar() {
 
                           <div className="min-w-0 flex-1">
                             <div className="truncate text-xs font-semibold" style={{ color: "var(--color-foreground)" }}>
-                              {oneLine(item.config.text) || t("Váš text")}
+                              {signLabel(item.config) || t("Váš text")}
                             </div>
                             <div className="text-[11px]" style={{ color: "var(--color-muted)" }}>
-                              {[font?.name, mat ? t(mat.displayName) : null].filter(Boolean).join(" · ")} · {describeConfig(item.config, t)}
+                              {[item.config.logo ? null : font?.name, mat ? t(mat.displayName) : null].filter(Boolean).join(" · ")} · {describeConfig(item.config, t)}
                             </div>
                             {editingId === item.id ? (
                               <div className="text-[11px] font-bold" style={{ color: "var(--color-accent-text)" }}>
@@ -197,11 +197,13 @@ export default function CartSidebar() {
                             <Price show={canSeePrice} value={linePrice(idx, item.price)} />
                           </div>
 
-                          <button
+                          {/* A logo line is not edited in the configurator — the
+                              logo itself is not in the cart, only its id. */}
+                          {!item.config.logo && <button
                             type="button"
                             onClick={() => beginEdit(item.id)}
                             title={t("Upraviť")}
-                            aria-label={t("Upraviť {name}", { name: item.config.text || t("nápis") })}
+                            aria-label={t("Upraviť {name}", { name: signLabel(item.config) || t("nápis") })}
                             className="ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition hover:opacity-70"
                             style={{ color: editingId === item.id ? "var(--accent)" : "var(--color-muted)" }}
                           >
@@ -210,13 +212,13 @@ export default function CartSidebar() {
                               <path d="M12 20h9" />
                               <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
                             </svg>
-                          </button>
+                          </button>}
 
                           <button
                             type="button"
                             onClick={() => remove(item.id)}
                             title={t("Odstrániť")}
-                            aria-label={t("Odobrať {name} z košíka", { name: item.config.text || t("nápis") })}
+                            aria-label={t("Odobrať {name} z košíka", { name: signLabel(item.config) || t("nápis") })}
                             className="ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition hover:bg-red-50 hover:text-red-500"
                             style={{ color: "var(--color-muted)" }}
                           >

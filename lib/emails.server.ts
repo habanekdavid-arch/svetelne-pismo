@@ -9,7 +9,7 @@ import { groupOrderNumber, quoteState } from "@/lib/orders";
 import { EMAIL_LOGO_CID, EMAIL_LOGO_PNG_BASE64 } from "@/lib/email-logo";
 import { INSTALLATION_METHOD, PAYMENT_METHOD_LABEL } from "@/lib/payment-methods";
 import { colorLabel, depthMmFor, faceColorOf, hasSeparateFace, materialById, variantLabel } from "@/lib/options";
-import { oneLine } from "@/lib/sign-text";
+import { signLabel } from "@/lib/sign-text";
 import { formatEur } from "@/lib/vat";
 import { afterMadeText, deliveryPlace, DELIVERY_METHOD_LABEL, formatAddress, leadTimeNotice, PICKUP_ADDRESS, PRODUCTION_TIME } from "@/lib/shipping";
 
@@ -78,7 +78,7 @@ function signsTable(orders: Order[]): string {
     const spec = `${materialById(c.material).displayName} · ${c.height} mm · hrúbka ${depthMmFor(c.material, c.height)} mm · ${mode} · ${colours}`;
     return `<tr>
       <td style="padding:10px 0;border-top:1px solid #f0efee">
-        <div style="font-size:14px;font-weight:700">${esc(oneLine(c.text) || "Nápis")}</div>
+        <div style="font-size:14px;font-weight:700">${esc(signLabel(c) || "Nápis")}</div>
         <div style="font-size:12px;color:#78716c">${esc(spec)}</div>
       </td>
       <td style="padding:10px 0 10px 12px;border-top:1px solid #f0efee;font-size:14px;font-weight:700;text-align:right;white-space:nowrap">${formatEur((o.priceCents ?? o.price * 100) / 100)}</td>
@@ -192,8 +192,8 @@ function previewBlock(orders: Order[], previews?: Previews): { html: string; att
     const cid = `nahlad-${o.id}@rozsvietto`;
     attachments.push({ filename: `nahlad-${o.id}.jpg`, content: Buffer.from(b64, "base64"), cid, contentType: "image/jpeg" });
     cells.push(`<div style="margin:8px 0 4px">
-      <img src="cid:${cid}" alt="Náhľad nápisu ${esc(oneLine(o.config.text))}" width="512" style="display:block;width:100%;max-width:512px;height:auto;border-radius:12px;border:1px solid #e7e5e4">
-      <div style="font-size:12px;color:#78716c;margin-top:4px">${esc(oneLine(o.config.text) || "Nápis")} — náhľad z konfigurátora</div>
+      <img src="cid:${cid}" alt="Náhľad nápisu ${esc(signLabel(o.config))}" width="512" style="display:block;width:100%;max-width:512px;height:auto;border-radius:12px;border:1px solid #e7e5e4">
+      <div style="font-size:12px;color:#78716c;margin-top:4px">${esc(signLabel(o.config) || "Nápis")} — náhľad z konfigurátora</div>
     </div>`);
   }
   if (cells.length === 0) return { html: "", attachments };

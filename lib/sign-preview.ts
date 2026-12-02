@@ -176,3 +176,16 @@ export async function snapshotPreview(): Promise<string | null> {
   const canvas = current?.canvas();
   return canvas ? watermark(canvas) : null;
 }
+
+/**
+ * The picture on screen now, kept under another sign's key — for a sign made
+ * from a logo, whose cart line (with the logo's id) is not the configurator's
+ * own config, though the picture is the same.
+ */
+export async function capturePreviewAs(config: Config): Promise<string | null> {
+  const canvas = current?.canvas();
+  if (!canvas) return previewFor(config);
+  const url = await watermark(canvas);
+  if (url) remember(config, url);
+  return url ?? previewFor(config);
+}

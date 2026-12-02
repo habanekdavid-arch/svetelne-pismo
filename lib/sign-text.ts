@@ -22,3 +22,9 @@ export function signLines(text: string): string[] {
 export function oneLine(text: string): string {
   return signLines(text).join(" / ");
 }
+
+/** What a sign is called in a list — its text, or "Logo (file.png)" for one made from a logo. */
+export function signLabel(config: { text: string; logo?: { name: string; kind?: string } | null }): string {
+  if (config.logo) return `${config.logo.kind === "box" ? "Svetelný box" : "Logo"} (${config.logo.name})`;
+  return oneLine(config.text);
+}

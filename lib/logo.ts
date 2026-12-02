@@ -113,7 +113,10 @@ export function logoBoxOutline(aspect: number): LogoOutline {
  * bills a logo exactly like letters: each separate piece by its own
  * rectangle, and solid print by the material that is really printed.
  */
-export function logoSignSize(outline: LogoOutline, heightMm: number): SignSize {
+export function logoSignSize(
+  outline: Pick<LogoOutline, "aspect" | "partsArea" | "inkRatio" | "maxPartW" | "maxPartH">,
+  heightMm: number,
+): SignSize {
   return {
     widthMm: outline.aspect * heightMm,
     heightMm,

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { formatDateTime } from "@/lib/dates";
-import { oneLine } from "@/lib/sign-text";
+import { signLabel } from "@/lib/sign-text";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getAdminIdentity } from "@/lib/admin-auth";
@@ -248,7 +248,7 @@ export default async function AdminPage({
                         {o.number}
                       </p>
                       <p className="mt-1 truncate text-sm font-semibold" style={{ color: "var(--color-foreground-soft)" }}>
-                        {oneLine(o.config.text)}
+                        {signLabel(o.config)}
                       </p>
                       <span
                         className="mt-2 inline-block rounded-full px-2.5 py-1 text-[11px] font-semibold"

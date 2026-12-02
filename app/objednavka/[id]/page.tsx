@@ -14,7 +14,7 @@ import {
   type OrderGroup,
 } from "@/lib/orders";
 import { materialById } from "@/lib/options";
-import { oneLine } from "@/lib/sign-text";
+import { signLabel } from "@/lib/sign-text";
 import PreviewImage from "@/components/orders/PreviewImage";
 import { formatEur } from "@/lib/vat";
 import AccountShell from "@/components/account/AccountShell";
@@ -141,14 +141,14 @@ export default async function OrderPage({ params, searchParams }: Props) {
               {withPreview.has(order.id) && (
                 <PreviewImage
                   src={`/api/orders/${order.id}/preview`}
-                  alt={t("Náhľad nápisu {name}", { name: oneLine(order.config.text) })}
+                  alt={t("Náhľad nápisu {name}", { name: signLabel(order.config) })}
                   className="mb-3 rounded-lg"
                 />
               )}
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold" style={{ color: "var(--color-foreground)" }}>
-                    {oneLine(order.config.text) || t("Váš nápis")}
+                    {signLabel(order.config) || t("Váš nápis")}
                   </p>
                   <p className="text-[11px]" style={{ color: "var(--color-muted)" }}>
                     {t(materialById(order.config.material).displayName)} · {t("výška písmen {mm} mm", { mm: order.config.height })}
