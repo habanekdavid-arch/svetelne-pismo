@@ -106,7 +106,14 @@ const TEXT_DEBOUNCE_MS = 300; // only text/thickness are debounced — font swit
 const CAMERA_POS: [number, number, number]    = [4.3, 1.87, 6.62];
 const CAMERA_TARGET: [number, number, number] = [0, 0.05, 0];
 const CAMERA_FOV = 30;
-const ORBIT_AZIMUTH = Math.PI / 4;   // ± horizontal drag range (45°)
+// ± horizontal drag range: far enough round to see the sign almost edge-on —
+// its returns, the edge of the plexi, the side of a box — in their own colour.
+// Not 90°: the picture is ~22° wide either side of its centre, and past about
+// 66° its edge would look along the wall, past its end.
+const ORBIT_AZIMUTH = 1.4; // the view cone (ViewCone) is the real limit
+// Up and down: from well above (the top edges) to below (the undersides).
+const ORBIT_UP   = 1.05;
+const ORBIT_DOWN = 0.85;
 // The letters sit flat against the wall — no forward pitch, which used to
 // lift their top edge off the surface.
 const VIEW_TILT = 0;
@@ -127,8 +134,10 @@ const NOMINAL_VIEW_DISTANCE = Math.hypot(
 // Big enough that the camera never sees past it, even standing back for a
 // two-metre nápis at the end of its orbit. The texture tiles at true scale, so
 // the size of the plane costs nothing in sharpness.
-const WALL_WIDTH  = 400;
-const WALL_HEIGHT = 240;
+const WALL_WIDTH  = 3000;
+const WALL_HEIGHT = 1800;
+// The camera's far plane: at the end of the orbit it looks a long way along the wall.
+const CAMERA_FAR = 4000;
 
 // A photo backdrop hangs just in front of the wall. It is sized to what the
 // camera can actually SEE at the wall, not to the whole backdrop plane — the
@@ -1386,6 +1395,35 @@ function FramingRig({ distance }: { distance: number }) {
   return null;
 }
 
+// ── Viewing cone ─────────────────────────────────────────────────────────────
+// The orbit's own limits are a box — so much sideways, so much up — and in its
+// corners (far round AND far up) the edge of the picture looks along the wall,
+// past its end, into nothing. This keeps the camera inside a cone round the
+// wall's normal instead: as far round as the picture allows in any direction.
+const VIEW_CONE = 1.08; // ~62°; the picture's own corner adds ~26° to that
+
+function ViewCone({ wallYaw }: { wallYaw: number }) {
+  const { camera } = useThree();
+  const target = useMemo(() => new THREE.Vector3(...CAMERA_TARGET), []);
+  const v = useMemo(() => new THREE.Vector3(), []);
+  const n = useMemo(() => new THREE.Vector3(), []);
+  const side = useMemo(() => new THREE.Vector3(), []);
+  useFrame(() => {
+    n.set(Math.sin(wallYaw), 0, Math.cos(wallYaw));
+    v.copy(camera.position).sub(target);
+    const len = v.length();
+    if (len < 1e-6) return;
+    const cos = v.dot(n) / len;
+    if (cos >= Math.cos(VIEW_CONE)) return;
+    side.copy(v).addScaledVector(n, -v.dot(n));
+    if (side.lengthSq() < 1e-12) return;
+    side.normalize();
+    v.copy(n).multiplyScalar(Math.cos(VIEW_CONE)).addScaledVector(side, Math.sin(VIEW_CONE)).multiplyScalar(len);
+    camera.position.copy(target).add(v);
+  });
+  return null;
+}
+
 // ── Wheel zoom ────────────────────────────────────────────────────────────────
 // Zooming is a crop of the framed view, not a camera move: the rectangle
 // (x, y from the top-left, s its size — all as fractions of the full frame) is
@@ -1487,7 +1525,7 @@ export default function LetterScene(props: LetterSceneProps) {
     >
       <Canvas
         key={canvasKey}
-        camera={{ position: CAMERA_POS, fov: CAMERA_FOV }}
+        camera={{ position: CAMERA_POS, fov: CAMERA_FOV, near: 0.1, far: CAMERA_FAR }}
         // preserveDrawingBuffer: the frame stays readable after it is shown, so
         // the preview can be photographed for the order (lib/sign-preview.ts).
         gl={{ antialias: true, alpha: true, powerPreference: "high-performance", preserveDrawingBuffer: true }}
@@ -1950,6 +1988,7 @@ function SceneContent({
           exactly as it does on a painted wall. Same on touch — one finger
           moves, two fingers turn — so nothing is out of reach on a phone. */}
       <FramingRig distance={viewDistance} />
+      <ViewCone wallYaw={worldYaw} />
       <ZoomCrop view={zoom} />
 
       <OrbitControls
@@ -1961,8 +2000,8 @@ function SceneContent({
         enablePan={false}
         enableDamping
         dampingFactor={0.08}
-        minPolarAngle={Math.PI / 2 - 0.32}
-        maxPolarAngle={Math.PI / 2 + 0.12}
+        minPolarAngle={Math.PI / 2 - ORBIT_UP}
+        maxPolarAngle={Math.PI / 2 + ORBIT_DOWN}
         minAzimuthAngle={-ORBIT_AZIMUTH}
         maxAzimuthAngle={ORBIT_AZIMUTH}
       />
