@@ -34,6 +34,7 @@ export default function LogoConsultationForm({
   size,
   lightBox,
   facePrint,
+  make,
 }: {
   logo: File;
   config: Config;
@@ -42,6 +43,8 @@ export default function LogoConsultationForm({
   lightBox: boolean;
   /** The face printed with the logo's own artwork. */
   facePrint: boolean;
+  /** How it is made, in words — "Svetelná vystrčka — kruh, obojstranná"… */
+  make?: string;
 }) {
   const t = useT();
   const sizeLimit = { size: formatBytes(MAX_LOGO_BYTES) };
@@ -87,6 +90,7 @@ export default function LogoConsultationForm({
       form.append("size", JSON.stringify(size));
       form.append("lightBox", lightBox ? "1" : "0");
       form.append("facePrint", facePrint ? "1" : "0");
+      if (make) form.append("make", make);
       form.append("logo", logo, logo.name);
       const preview = await snapshotPreview().catch(() => null);
       if (preview) form.append("preview", preview);

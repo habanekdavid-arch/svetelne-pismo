@@ -74,6 +74,8 @@ export async function POST(req: Request) {
 
   const lightBox = form.get("lightBox") === "1";
   const facePrint = form.get("facePrint") === "1";
+  // How it is made, as the configurator says it — projecting sign, neon plex…
+  const make = clean(form.get("make"), 200);
 
   const session = await getUserSession().catch(() => null);
   const showPrice = session ? await isVerified(session.userId).catch(() => false) : false;
@@ -98,6 +100,7 @@ export async function POST(req: Request) {
       priceCents,
       lightBox,
       facePrint,
+      make,
       logo: logoFile,
       preview,
     });
@@ -113,6 +116,7 @@ export async function POST(req: Request) {
     priceCents,
     lightBox,
     facePrint,
+    make,
     logo: logoFile,
     preview,
   };

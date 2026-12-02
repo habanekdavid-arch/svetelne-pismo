@@ -532,6 +532,8 @@ export type LogoConsultationMail = {
   priceCents: number | null;
   lightBox: boolean;
   facePrint: boolean;
+  /** How it is made, in words — projecting sign, neon plex… */
+  make?: string;
   logo: { filename: string; contentType: string; content: Buffer };
   /** Watermarked preview, base64 JPEG. */
   preview: string | null;
@@ -550,7 +552,7 @@ function logoSpec(m: LogoConsultationMail): [string, string][] {
   const c = m.config;
   const face = m.facePrint ? "potlač grafikou z loga" : null;
   return [
-    ["Vyhotovenie", m.lightBox ? "Svetelný box — celý obrázok aj s farebným pozadím" : "Logo vyrezané bez pozadia"],
+    ["Vyhotovenie", m.make ? esc(m.make) : m.lightBox ? "Svetelný box — celý obrázok aj s farebným pozadím" : "Logo vyrezané bez pozadia"],
     ["Rozmer loga", `${Math.round(m.widthMm)} × ${Math.round(m.heightMm)} mm`],
     ["Prevedenie", esc(materialById(c.material).displayName)],
     ["Hrúbka", `${depthMmFor(c.material, c.height)} mm`],

@@ -19,7 +19,7 @@ import {
   MATERIAL_GROUP,
 } from "@/components/three/letterGeometry";
 import type { SignType, LightModeId, MaterialOption } from "@/lib/types";
-import type { LogoOutline } from "@/lib/logo";
+import type { BladeSides, LogoBox, LogoContour, LogoOutline } from "@/lib/logo";
 import { DEFAULT_WALL, wallSurface, wallTint as tintOf, type Wall } from "@/lib/walls";
 import { useWallTexture, usePhotoTexture } from "@/components/three/wallTexture";
 import { mmToUnits } from "@/components/three/scale";
@@ -595,9 +595,14 @@ type SolidLetterMeshProps = {
   materials: THREE.MeshPhysicalMaterial[];
   /** The logo's artwork, printed on the face (see FaceArtwork). */
   faceMap?: THREE.Texture | null;
+  /**
+   * The back is a face too — a double-sided projecting sign, printed and lit
+   * both ways. The print is mirrored there, so it reads right from behind.
+   */
+  doubleFace?: boolean;
 };
 
-function SolidLetterMesh({ geometry, materials, faceMap }: SolidLetterMeshProps) {
+function SolidLetterMesh({ geometry, materials, faceMap, doubleFace }: SolidLetterMeshProps) {
   const [side, back, front] = [
     materials[MATERIAL_GROUP.SIDE],
     materials[MATERIAL_GROUP.BACK],
@@ -621,13 +626,33 @@ function SolidLetterMesh({ geometry, materials, faceMap }: SolidLetterMeshProps)
   }, [front, faceMap]);
   useEffect(() => () => printed?.dispose(), [printed]);
 
+  // The back face of a double-sided sign: the same face, its print mirrored
+  // (the back cap carries the same UVs as the front, seen from the other side).
+  const backFace = useMemo(() => {
+    if (!doubleFace) return null;
+    if (!printed || !faceMap) return null;
+    const map = faceMap.clone();
+    map.repeat.x = -faceMap.repeat.x;
+    map.offset.x = 1 - faceMap.offset.x;
+    map.needsUpdate = true;
+    const m = printed.clone();
+    m.map = map;
+    if (m.emissiveMap) m.emissiveMap = map;
+    m.needsUpdate = true;
+    return m;
+  }, [doubleFace, printed, faceMap]);
+  useEffect(() => () => {
+    backFace?.map?.dispose();
+    backFace?.dispose();
+  }, [backFace]);
+
   const list = useMemo(() => {
     const arr: THREE.MeshPhysicalMaterial[] = [];
     arr[MATERIAL_GROUP.SIDE] = side;
-    arr[MATERIAL_GROUP.BACK] = back;
+    arr[MATERIAL_GROUP.BACK] = doubleFace ? (backFace ?? printed ?? front) : back;
     arr[MATERIAL_GROUP.FRONT] = printed ?? front;
     return arr;
-  }, [side, back, front, printed]);
+  }, [side, back, front, printed, backFace, doubleFace]);
 
   return <mesh geometry={geometry} material={list} castShadow receiveShadow />;
 }
@@ -645,19 +670,33 @@ const PRINTED_FACE_GLOW = 1.1;
  * the texture by that box puts every pixel of the design exactly where it
  * was on the logo.
  */
-function FaceArtwork({ url, aspect, children }: { url: string; aspect: number; children: (map: THREE.Texture) => React.ReactNode }) {
+function FaceArtwork({
+  url,
+  aspect,
+  box,
+  children,
+}: {
+  url: string;
+  aspect: number;
+  /** The part of the outline the picture covers — the outline's own box when left out. */
+  box?: LogoBox | null;
+  children: (map: THREE.Texture) => React.ReactNode;
+}) {
   const texture = useTexture(url);
   const { gl } = useThree();
   const map = useMemo(() => {
     const t = texture.clone();
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-    t.repeat.set(1 / (aspect * GLYPH_SIZE), 1 / GLYPH_SIZE);
-    t.offset.set(0, 0);
+    const b = box ?? { x0: 0, y0: 0, x1: aspect, y1: 1 };
+    const bw = Math.max(1e-6, b.x1 - b.x0);
+    const bh = Math.max(1e-6, b.y1 - b.y0);
+    t.repeat.set(1 / (bw * GLYPH_SIZE), 1 / (bh * GLYPH_SIZE));
+    t.offset.set(-b.x0 / bw, -b.y0 / bh);
     t.anisotropy = gl.capabilities.getMaxAnisotropy();
     t.needsUpdate = true;
     return t;
-  }, [texture, aspect, gl]);
+  }, [texture, aspect, box, gl]);
   useEffect(() => () => map.dispose(), [map]);
   return <>{children(map)}</>;
 }
@@ -666,17 +705,20 @@ function FaceArtwork({ url, aspect, children }: { url: string; aspect: number; c
 function MaybeFaceArtwork({
   url,
   aspect,
+  box,
   children,
 }: {
   url: string | null | undefined;
   aspect: number;
+  box?: LogoBox | null;
   children: (map: THREE.Texture | null) => React.ReactNode;
 }) {
-  return url ? <FaceArtwork url={url} aspect={aspect}>{children}</FaceArtwork> : <>{children(null)}</>;
+  return url ? <FaceArtwork url={url} aspect={aspect} box={box}>{children}</FaceArtwork> : <>{children(null)}</>;
 }
 
 type TexLetterProps = {
   faceMap?:      THREE.Texture | null;
+  doubleFace?:   boolean;
   matOpt:        MaterialOption;
   baseColor:     THREE.Color;
   glowColor:     THREE.Color;
@@ -687,7 +729,7 @@ type TexLetterProps = {
   faceKind:      FaceKind;
 };
 
-function ThreeDLetters({ matOpt, baseColor, glowColor, ls, isIlluminated, geometry, faceColor, faceKind, faceMap }: TexLetterProps) {
+function ThreeDLetters({ matOpt, baseColor, glowColor, ls, isIlluminated, geometry, faceColor, faceKind, faceMap, doubleFace }: TexLetterProps) {
   // No colour map (see TexSet.map): the print photo averages a greenish
   // grey (rgb 141,147,128), which turned a yellow print olive and every other
   // colour a shade darker than its swatch. The layer lines are relief — the
@@ -703,7 +745,7 @@ function ThreeDLetters({ matOpt, baseColor, glowColor, ls, isIlluminated, geomet
     faceColor,
     faceKind,
   );
-  return <SolidLetterMesh geometry={geometry} materials={toMaterialArray(triple)} faceMap={faceMap} />;
+  return <SolidLetterMesh geometry={geometry} materials={toMaterialArray(triple)} faceMap={faceMap} doubleFace={doubleFace} />;
 }
 
 type LetterVariantProps = TexLetterProps & {
@@ -712,7 +754,7 @@ type LetterVariantProps = TexLetterProps & {
 };
 
 function LetterVariant({ material, fallback, geometry, ...rest }: LetterVariantProps) {
-  const fallbackMesh = <SolidLetterMesh geometry={geometry} materials={fallback} faceMap={rest.faceMap} />;
+  const fallbackMesh = <SolidLetterMesh geometry={geometry} materials={fallback} faceMap={rest.faceMap} doubleFace={rest.doubleFace} />;
 
   // Alurol has no texture on purpose: it is a lacquered aluminium band with
   // a smooth, glossy finish, and a brushed-metal map is exactly what it is not.
@@ -774,6 +816,7 @@ type LetterGeometryHostProps = {
   fallbackTriple: MaterialTriple;
   /** A logo's own artwork, printed on the face. */
   faceMap?: THREE.Texture | null;
+  doubleFace?: boolean;
   onFailedGlyphs?: (count: number) => void;
   /** The sign's size on the wall, in world units — for framing the camera. */
   onBounds?: (bounds: { width: number; height: number }) => void;
@@ -781,7 +824,7 @@ type LetterGeometryHostProps = {
 
 function LetterGeometryHost({
   lines, unitHeight, heightMm, worldDepth, material, matOpt, baseColor, glowColor, ls, isIlluminated,
-  faceColor, faceKind, fallbackTriple, faceMap, onFailedGlyphs, onBounds,
+  faceColor, faceKind, fallbackTriple, faceMap, doubleFace, onFailedGlyphs, onBounds,
 }: LetterGeometryHostProps) {
   // True scale: the capital of THIS font (or the whole logo) is made exactly
   // as tall as ordered, in the same millimetres the brick wall is drawn in
@@ -835,7 +878,158 @@ function LetterGeometryHost({
         faceColor={faceColor}
         faceKind={faceKind}
         faceMap={faceMap}
+        doubleFace={doubleFace}
       />
+    </group>
+  );
+}
+
+// ── Neon plex ───────────────────────────────────────────────────────────────
+// LED neon flex bent along the logo's lines, on a panel of clear acrylic cut
+// round the whole design (lib/logo.ts plate). The acrylic is barely there by
+// day — a glint on its polished edge — and the tube is the light.
+
+/** The clear acrylic a neon is mounted on, in mm. */
+const NEON_PLATE_MM = 8;
+/** Half the width of the neon flex (it is about 8 mm across), in mm. */
+const NEON_TUBE_RADIUS_MM = 4;
+/** Distance holders between the acrylic and the wall, in mm. */
+export const NEON_STANDOFF_MM = 20;
+
+/** A logo contour as points along it, in the shapes' own units. */
+function contourPoints(c: LogoContour, spacing: number): THREE.Vector2[] {
+  const path = new THREE.Path();
+  path.moveTo(c.x * GLYPH_SIZE, c.y * GLYPH_SIZE);
+  for (const sg of c.segments) {
+    if (sg.t === "Q") path.quadraticCurveTo(sg.cx * GLYPH_SIZE, sg.cy * GLYPH_SIZE, sg.x * GLYPH_SIZE, sg.y * GLYPH_SIZE);
+    else path.lineTo(sg.x * GLYPH_SIZE, sg.y * GLYPH_SIZE);
+  }
+  const n = Math.round(Math.min(900, Math.max(24, path.getLength() / spacing)));
+  return path.getSpacedPoints(n).slice(0, -1);
+}
+
+type NeonSignProps = {
+  /** The acrylic panel, framed so its height is the ordered height. */
+  plate: LogoOutline;
+  /** The lines the tube follows — in the panel's units. */
+  lines: LogoOutline;
+  heightMm: number;
+  color: THREE.Color;
+  /** How brightly the tube glows: low by day, full at night. */
+  glow: number;
+  onBounds?: (bounds: { width: number; height: number }) => void;
+};
+
+function NeonSign({ plate, lines, heightMm, color, glow, onBounds }: NeonSignProps) {
+  const shapes = useMemo(() => logoShapeLines(plate), [plate]);
+  const scale = mmToUnits(heightMm) / GLYPH_SIZE;
+  const depth = mmToUnits(NEON_PLATE_MM) / scale;
+  const radius = mmToUnits(NEON_TUBE_RADIUS_MM) / scale;
+  const build = useMemo(() => buildSolidGeometry(shapes, depth), [shapes, depth]);
+
+  // buildSolidGeometry centres the panel on its box; the tubes are moved by
+  // the same amount so they stay on the design.
+  const centre = useMemo(() => {
+    const box = new THREE.Box2();
+    for (const sh of shapes.flat()) for (const pt of sh.getPoints(12)) box.expandByPoint(pt);
+    return box.getCenter(new THREE.Vector2());
+  }, [shapes]);
+
+  const tubes = useMemo(() => {
+    const out: THREE.TubeGeometry[] = [];
+    for (const part of lines.parts) {
+      for (const c of [part.outer, ...part.holes]) {
+        const pts = contourPoints(c, radius * 1.2);
+        if (pts.length < 3) continue;
+        const curve = new THREE.CatmullRomCurve3(
+          pts.map((p) => new THREE.Vector3(p.x - centre.x, p.y - centre.y, depth / 2 + radius)),
+          true,
+          "centripetal",
+        );
+        out.push(new THREE.TubeGeometry(curve, Math.min(1400, pts.length * 2), radius, 10, true));
+      }
+    }
+    return out;
+  }, [lines, centre, depth, radius]);
+  useEffect(() => () => tubes.forEach((g) => g.dispose()), [tubes]);
+  useEffect(() => () => build.geometry?.dispose(), [build]);
+
+  useEffect(() => {
+    const g = build.geometry;
+    if (!g || !onBounds) return;
+    g.computeBoundingBox();
+    const bb = g.boundingBox;
+    if (bb) onBounds({ width: (bb.max.x - bb.min.x) * scale, height: (bb.max.y - bb.min.y) * scale });
+  }, [build, scale, onBounds]);
+
+  const acrylic = useMemo(
+    () => new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      metalness: 0,
+      roughness: 0.03,
+      transmission: 0.95,
+      thickness: depth,
+      ior: 1.49,
+      clearcoat: 1,
+      clearcoatRoughness: 0,
+      transparent: true,
+      opacity: 0.35,
+      envMapIntensity: 2.2,
+    }),
+    [depth],
+  );
+  useEffect(() => () => acrylic.dispose(), [acrylic]);
+
+  // The silicone of the flex is the colour of its light; lit, the light
+  // itself — over 1, so the bloom pass turns it into a glow.
+  const tube = useMemo(() => {
+    const m = new THREE.MeshStandardMaterial({
+      color: color.clone().lerp(new THREE.Color(0xffffff), 0.45),
+      emissive: color,
+      emissiveIntensity: glow,
+      roughness: 0.35,
+      metalness: 0,
+    });
+    m.toneMapped = glow <= 1;
+    return m;
+  }, [color, glow]);
+  useEffect(() => () => tube.dispose(), [tube]);
+
+  if (!build.geometry) return null;
+  return (
+    <group scale={scale}>
+      <mesh geometry={build.geometry} material={acrylic} castShadow={false} receiveShadow />
+      {tubes.map((g, i) => (
+        <mesh key={i} geometry={g} material={tube} castShadow />
+      ))}
+    </group>
+  );
+}
+
+// ── Projecting sign bracket ────────────────────────────────────────────────
+// A flat bar against the wall and two arms out to the sign's near edge, in
+// the sign's frame colour — what a svetelná vystrčka hangs on.
+
+function BladeBracket({ signHeight, reach, color }: { signHeight: number; reach: number; color: THREE.Color }) {
+  const bar = mmToUnits(36);
+  const plateW = mmToUnits(70);
+  const plateT = mmToUnits(10);
+  const armY = signHeight * 0.3;
+  const material = useMemo(
+    () => new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.35 }),
+    [color],
+  );
+  useEffect(() => () => material.dispose(), [material]);
+  return (
+    <group>
+      <mesh position={[0, 0, plateT / 2]} material={material} castShadow receiveShadow>
+        <boxGeometry args={[plateW, armY * 2 + bar * 2.4, plateT]} />
+      </mesh>
+      {[armY, -armY].map((y) => (
+        <mesh key={y} position={[0, y, reach / 2]} material={material} castShadow receiveShadow>
+          <boxGeometry args={[bar, bar, reach]} />
+        </mesh>
+      ))}
     </group>
   );
 }
@@ -1036,6 +1230,20 @@ type LetterSceneProps = {
   logo?: LogoOutline | null;
   /** The logo's artwork, printed on its face — when the customer wants it so. */
   logoFace?: string | null;
+  /** The part of the logo's outline that picture covers — its own box when left out. */
+  logoFaceBox?: LogoBox | null;
+  /**
+   * How the sign is mounted: flat on the wall, or as a projecting sign
+   * (svetelná vystrčka) standing out from it on a bracket.
+   */
+  mount?: "wall" | "blade";
+  /** A projecting sign printed and lit on both faces, or on one. */
+  bladeSides?: BladeSides;
+  /**
+   * Neon plex: `logo` is then the clear acrylic panel, and the neon tube runs
+   * along these lines in this colour.
+   */
+  neon?: { lines: LogoOutline; color: string } | null;
   /** Preview-only: the part of the frame shown, zoomed in with the mouse wheel. */
   zoom?: ZoomView;
   /** Preview-only: the surface the sign is shown against. */
@@ -1279,6 +1487,10 @@ function SceneContent({
   text,
   logo,
   logoFace,
+  logoFaceBox,
+  mount = "wall",
+  bladeSides = 2,
+  neon,
   wall = DEFAULT_WALL,
   backgroundUrl,
   font,
@@ -1407,8 +1619,30 @@ function SceneContent({
   // Park the wall just behind the sign's back face. A back-lit letter stands
   // off the wall on spacers so the light has somewhere to spread; everything
   // else is mounted close.
-  const standOffMm = isIlluminated && lightMode === "back" ? WALL_GAP_HALO_MM : WALL_GAP_MM;
-  const wallZ = -worldDepth / 2 - mmToUnits(standOffMm);
+  const standOffMm = neon ? NEON_STANDOFF_MM : isIlluminated && lightMode === "back" ? WALL_GAP_HALO_MM : WALL_GAP_MM;
+  const wallZ = -(neon ? mmToUnits(NEON_PLATE_MM) : worldDepth) / 2 - mmToUnits(standOffMm);
+  const neonColor = useMemo(() => new THREE.Color(safeColor(neon?.color ?? "#ffffff")), [neon?.color]);
+  const neonGlow = isIlluminated ? (isNight ? 2.4 + 1.6 * dark : 1.15) : 0.08;
+
+  // ── A projecting sign ──
+  // Hung on a bracket, at right angles to the wall. Seen square-on from the
+  // street it would be one thin edge, so the wall is turned away instead (the
+  // view of image 2 — the façade going off to one side, the face of the sign
+  // towards the camera). On the customer's own photo the photo cannot turn:
+  // the sign does, part of the way.
+  const blade = mount === "blade" && !!logo && !neon;
+  const signW = signBounds?.width ?? 1;
+  const signH = signBounds?.height ?? 1;
+  const bladeReach = mmToUnits(110) + signW * 0.08;
+  const bladeCentreZ = wallZ + bladeReach + signW / 2;
+  const worldYaw = blade && !backgroundUrl ? -0.62 : 0;
+  const assemblyYaw = blade && backgroundUrl ? -0.9 : 0;
+  // Move the turned world so the sign stays in the middle of the shot.
+  const worldShift = useMemo<[number, number, number]>(() => {
+    if (!blade || backgroundUrl) return [0, 0, 0];
+    const c = new THREE.Vector3(0, 0, bladeCentreZ).applyAxisAngle(new THREE.Vector3(0, 1, 0), worldYaw);
+    return [-c.x, 0, -c.z];
+  }, [blade, backgroundUrl, bladeCentreZ, worldYaw]);
 
   const { size: canvasSize } = useThree();
   const viewDistance = useMemo(() => {
@@ -1517,6 +1751,10 @@ function SceneContent({
           just enough to show their colour without flattening them again. */}
       <directionalLight position={[4.5, 0.8, 2.6]} intensity={mix(LIGHT_DAY.fill, LIGHT_DEEP_NIGHT.fill)} />
 
+      {/* The world — wall, photo and sign — turned as one for a projecting
+          sign (see worldYaw), so its face is towards the camera. */}
+      <group rotation={[0, worldYaw, 0]} position={worldShift}>
+
       {/* ── The wall the sign is mounted on ── */}
       <mesh position={[0, 0, wallZ]} receiveShadow>
         <planeGeometry args={[WALL_WIDTH, WALL_HEIGHT]} />
@@ -1583,17 +1821,35 @@ function SceneContent({
       )}
 
       {/* ── Sign geometry — mounted flat on the wall; the viewer can drag
-          within a limited arc (OrbitControls below) ── */}
-      <Center position={[0, 0.08, 0]}>
+          within a limited arc (OrbitControls below). A projecting sign hangs
+          at right angles to the wall on its bracket instead. ── */}
+      <group position={blade ? [0, 0, wallZ] : [0, 0, 0]} rotation={[0, assemblyYaw, 0]}>
+      {blade && <BladeBracket signHeight={signH} reach={bladeReach + mmToUnits(25)} color={returnColor} />}
+      <group
+        position={blade ? [0, 0, bladeReach + signW / 2] : [0, 0, 0]}
+        rotation={[0, blade ? Math.PI / 2 : 0, 0]}
+      >
+      <Center position={[0, blade ? 0 : 0.08, 0]}>
         <group rotation={[VIEW_TILT, 0, 0]}>
           {/* Own Suspense boundary — switching fonts only hides the letters
               while their TTF loads, never the wall/lights/HDRI. */}
           <Suspense fallback={null}>
+            {neon && logo ? (
+              <NeonSign
+                plate={logo}
+                lines={neon.lines}
+                heightMm={debouncedHeight}
+                color={neonColor}
+                glow={neonGlow}
+                onBounds={setSignBounds}
+              />
+            ) : (
             <SignShapes source={source}>{(lines, unitHeight) => (
-            <MaybeFaceArtwork url={logo ? logoFace : null} aspect={logo?.aspect ?? 1}>{(faceMap) => (
+            <MaybeFaceArtwork url={logo ? logoFace : null} aspect={logo?.aspect ?? 1} box={logoFaceBox}>{(faceMap) => (
             <LetterGeometryHost
               lines={lines}
               faceMap={faceMap}
+              doubleFace={blade && bladeSides === 2}
               unitHeight={unitHeight}
               heightMm={debouncedHeight}
               worldDepth={worldDepth}
@@ -1611,11 +1867,16 @@ function SceneContent({
             />
             )}</MaybeFaceArtwork>
             )}</SignShapes>
+            )}
           </Suspense>
         </group>
       </Center>
+      </group>
+      </group>
 
       </group>
+
+      </group>{/* the world */}
 
       {/* ── Image-based lighting — own Suspense so the HDRI fetch doesn't block text ── */}
       <Suspense fallback={null}>

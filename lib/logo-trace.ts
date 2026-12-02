@@ -1,7 +1,17 @@
 "use client";
 
 import { tk } from "@/lib/i18n/config";
-import { isPdfLike, logoBoxOutline, type LogoContour, type LogoOutline, type LogoPart, type LogoSegment } from "@/lib/logo";
+import {
+  isPdfLike,
+  logoBoxOutline,
+  PLATE_MARGIN,
+  plateFaceBox,
+  type LogoBox,
+  type LogoContour,
+  type LogoOutline,
+  type LogoPart,
+  type LogoSegment,
+} from "@/lib/logo";
 
 // The customer's logo file, turned into outlines a sign can be made from.
 //
@@ -57,6 +67,8 @@ export type TracedVersion = {
   outline: LogoOutline;
   /** The artwork for the face, cropped to the outline's box — PNG. */
   face: Blob | null;
+  /** The box the face picture covers, when it is not the outline's own. */
+  faceBox?: LogoBox;
 };
 
 /**
@@ -72,6 +84,8 @@ export type TracedVersion = {
 export type TracedLogo = {
   cut: TracedVersion | null;
   box: TracedVersion | null;
+  /** The silhouette grown into one panel — a projecting sign, a neon's acrylic (lib/logo.ts). */
+  plate: TracedVersion | null;
   /** A file no <img> can show (PDF) drawn as a picture — for the thumbnail. */
   rendered: Blob | null;
 };
@@ -150,8 +164,9 @@ async function traceLoaded(file: File, img: Picture): Promise<Omit<TracedLogo, "
   // a coloured ground is no reason to refuse the box.
   const coloured = !background.alpha && !(isJpeg(file) && isPaperWhite(background.colour));
   let cut: TracedVersion | null = null;
+  let plate: TracedVersion | null = null;
   try {
-    cut = await traceCut(file, img, data, w, h, background);
+    ({ cut, plate } = await traceCut(file, img, data, w, h, background));
   } catch (err) {
     if (!coloured) throw err;
   }
@@ -161,7 +176,7 @@ async function traceLoaded(file: File, img: Picture): Promise<Omit<TracedLogo, "
         face: await facePicture(file, img, { x0: 0, y0: 0, x1: 1, y1: 1 }, null).catch(() => null),
       }
     : null;
-  return { cut, box };
+  return { cut, box, plate };
 }
 
 /** The logo alone, traced off its background. */
@@ -172,7 +187,7 @@ async function traceCut(
   w: number,
   h: number,
   background: Background,
-): Promise<TracedVersion> {
+): Promise<{ cut: TracedVersion; plate: TracedVersion | null }> {
   const mask = foreground(data, w, h, background);
 
   // The logo's own box — the empty margin round it is not part of the sign.
@@ -278,7 +293,253 @@ async function traceCut(
   // to exactly this, so it lands on the letters and nowhere else.
   const box = { x0: minX / w, y0: minY / h, x1: (maxX + 1) / w, y1: (maxY + 1) / h };
   const face = await facePicture(file, img, box, background).catch(() => null);
-  return { outline, face };
+  // The panel round it is a nicety: a logo too intricate for it is still a logo.
+  const plate = await tracePlate(file, img, mask, w, h, { minX, minY, maxX, maxY }, background, tracer, outline.aspect)
+    .catch((err) => {
+      console.warn("[logo] panel okolo loga sa nepodaril:", err);
+      return null;
+    });
+  return { cut: { outline, face }, plate };
+}
+
+type Tracer = (typeof import("imagetracerjs"))["default"];
+
+/** Pieces of a logo closer than this (in logo heights) share one panel. */
+const PLATE_BRIDGE = 0.32;
+
+/** Distance from the nearest set pixel — two-pass chamfer, steps of 1 and √2. */
+function chamfer(seed: Uint8Array, pw: number, ph: number): Float32Array {
+  const INF = 1e9;
+  const D = Math.SQRT2;
+  const dist = new Float32Array(pw * ph);
+  for (let p = 0; p < pw * ph; p++) dist[p] = seed[p] ? 0 : INF;
+  for (let y = 0; y < ph; y++) {
+    for (let x = 0; x < pw; x++) {
+      const p = y * pw + x;
+      let d = dist[p];
+      if (x > 0) d = Math.min(d, dist[p - 1] + 1);
+      if (y > 0) {
+        d = Math.min(d, dist[p - pw] + 1);
+        if (x > 0) d = Math.min(d, dist[p - pw - 1] + D);
+        if (x < pw - 1) d = Math.min(d, dist[p - pw + 1] + D);
+      }
+      dist[p] = d;
+    }
+  }
+  for (let y = ph - 1; y >= 0; y--) {
+    for (let x = pw - 1; x >= 0; x--) {
+      const p = y * pw + x;
+      let d = dist[p];
+      if (x < pw - 1) d = Math.min(d, dist[p + 1] + 1);
+      if (y < ph - 1) {
+        d = Math.min(d, dist[p + pw] + 1);
+        if (x < pw - 1) d = Math.min(d, dist[p + pw + 1] + D);
+        if (x > 0) d = Math.min(d, dist[p + pw - 1] + D);
+      }
+      dist[p] = d;
+    }
+  }
+  return dist;
+}
+
+function threshold(dist: Float32Array, r: number): Uint8Array {
+  const out = new Uint8Array(dist.length);
+  for (let p = 0; p < dist.length; p++) out[p] = dist[p] <= r ? 1 : 0;
+  return out;
+}
+
+/** Fills every hole: empty space the border cannot reach becomes solid. */
+function closeHoles(solid: Uint8Array, pw: number, ph: number): Uint8Array {
+  const outside = new Uint8Array(pw * ph);
+  const stack: number[] = [];
+  for (let x = 0; x < pw; x++) stack.push(x, (ph - 1) * pw + x);
+  for (let y = 0; y < ph; y++) stack.push(y * pw, y * pw + pw - 1);
+  while (stack.length) {
+    const p = stack.pop()!;
+    if (outside[p] || solid[p]) continue;
+    outside[p] = 1;
+    const x = p % pw;
+    if (x > 0) stack.push(p - 1);
+    if (x < pw - 1) stack.push(p + 1);
+    if (p >= pw) stack.push(p - pw);
+    if (p < pw * (ph - 1)) stack.push(p + pw);
+  }
+  const out = new Uint8Array(pw * ph);
+  for (let p = 0; p < pw * ph; p++) out[p] = outside[p] ? 0 : 1;
+  return out;
+}
+
+/**
+ * The logo's silhouette grown outward by PLATE_MARGIN of its height, every
+ * hole closed — one rounded panel round the whole design (pieces closer than
+ * twice the margin merge into it). What a projecting sign shaped after the
+ * logo is cut as, and the clear acrylic a neon is mounted on. The face is the
+ * logo's own artwork on white, covering the square a circle round the logo
+ * fits in (lib/logo.ts plateFaceBox) — so a round or a rectangular panel can
+ * be printed from the same picture.
+ */
+async function tracePlate(
+  file: File,
+  img: Picture,
+  mask: Uint8Array,
+  w: number,
+  h: number,
+  ink: { minX: number; minY: number; maxX: number; maxY: number },
+  background: Background,
+  tracer: Tracer,
+  aspect: number,
+): Promise<TracedVersion> {
+  const cw = ink.maxX - ink.minX + 1;
+  const ch = ink.maxY - ink.minY + 1;
+  const m = Math.max(3, Math.round(PLATE_MARGIN * ch));
+  // Pieces closer than this are bridged into one panel — the lines of a
+  // wordmark, an icon beside its name — and then the panel is pulled back in
+  // to `m` round the logo (a morphological closing).
+  const R = Math.max(m, Math.round(PLATE_BRIDGE * ch));
+  const P = R + PAD + 1;
+  const pw = cw + P * 2;
+  const ph = ch + P * 2;
+
+  const seed = new Uint8Array(pw * ph);
+  for (let y = 0; y < ch; y++) {
+    for (let x = 0; x < cw; x++) {
+      if (mask[(y + ink.minY) * w + (x + ink.minX)]) seed[(y + P) * pw + (x + P)] = 1;
+    }
+  }
+  // Grown by R, holes closed…
+  const grown = closeHoles(threshold(chamfer(seed, pw, ph), R), pw, ph);
+  // …then shrunk back to m: what lies deeper than R − m inside it.
+  const outsideSeed = new Uint8Array(pw * ph);
+  for (let p = 0; p < pw * ph; p++) outsideSeed[p] = grown[p] ? 0 : 1;
+  const inward = chamfer(outsideSeed, pw, ph);
+  const solid = new Uint8Array(pw * ph);
+  for (let p = 0; p < pw * ph; p++) solid[p] = grown[p] && inward[p] > R - m ? 1 : 0;
+  const outside = new Uint8Array(pw * ph);
+  for (let p = 0; p < pw * ph; p++) outside[p] = solid[p] ? 0 : 1;
+
+  const bw = new Uint8ClampedArray(pw * ph * 4).fill(255);
+  for (let p = 0; p < pw * ph; p++) {
+    if (outside[p]) continue;
+    bw[p * 4] = bw[p * 4 + 1] = bw[p * 4 + 2] = 0;
+  }
+
+  await new Promise((r) => setTimeout(r, 0));
+  const traced = tracer.imagedataToTracedata(
+    { width: pw, height: ph, data: bw },
+    {
+      ltres: 1, qtres: 1, pathomit: 8, rightangleenhance: false,
+      colorsampling: 0, numberofcolors: 2, colorquantcycles: 1, mincolorratio: 0, layering: 0, blurradius: 0,
+      pal: [{ r: 0, g: 0, b: 0, a: 255 }, { r: 255, g: 255, b: 255, a: 255 }],
+    },
+  );
+  const layer = traced.layers[traced.palette.findIndex((c) => c.r < 128)] ?? [];
+  // Pixels → the cut logo's own units: its box is 0…aspect × 0…1.
+  const nx = (x: number) => (x - P) / ch;
+  const ny = (y: number) => (ch - (y - P)) / ch;
+  const parts: LogoPart[] = [];
+  let partsArea = 0, maxPartW = 0, maxPartH = 0;
+  for (const path of layer) {
+    if (path.isholepath || path.segments.length < 2) continue;
+    const [x0, y0, x1, y1] = path.boundingbox;
+    const pwN = (x1 - x0 + 1) / ch;
+    const phN = (y1 - y0 + 1) / ch;
+    if (pwN < MIN_PART && phN < MIN_PART) continue;
+    const segs = path.segments as TracedSegment[];
+    parts.push({
+      outer: {
+        x: nx(segs[0].x1),
+        y: ny(segs[0].y1),
+        segments: segs.map((sg): LogoSegment =>
+          sg.type === "Q" && sg.x3 !== undefined && sg.y3 !== undefined
+            ? { t: "Q", cx: nx(sg.x2), cy: ny(sg.y2), x: nx(sg.x3), y: ny(sg.y3) }
+            : { t: "L", x: nx(sg.x2), y: ny(sg.y2) },
+        ),
+      },
+      holes: [],
+    });
+    partsArea += pwN * phN;
+    maxPartW = Math.max(maxPartW, pwN);
+    maxPartH = Math.max(maxPartH, phN);
+  }
+  if (parts.length === 0 || parts.length > MAX_PARTS) throw new LogoTraceError("plate");
+
+  const outline: LogoOutline = {
+    parts,
+    aspect: (cw + 2 * m) / ch,
+    inkRatio: 1,
+    partsArea,
+    maxPartW,
+    maxPartH,
+  };
+  const faceBox = plateFaceBox(aspect);
+  const face = await plateFace(file, img, { x0: ink.minX / w, y0: ink.minY / h, x1: (ink.maxX + 1) / w, y1: (ink.maxY + 1) / h }, background, aspect, faceBox)
+    .catch(() => null);
+  return { outline, face, faceBox };
+}
+
+/**
+ * The logo's artwork on a white panel covering `faceBox` (in logo heights,
+ * the logo itself at 0…aspect × 0…1): its background — transparency, white
+ * paper or a colour — becomes white, the logo keeps its colours.
+ */
+async function plateFace(
+  file: File,
+  img: Picture,
+  crop: { x0: number; y0: number; x1: number; y1: number },
+  background: Background,
+  aspect: number,
+  faceBox: LogoBox,
+): Promise<Blob | null> {
+  const fbW = faceBox.x1 - faceBox.x0;
+  const fbH = faceBox.y1 - faceBox.y0;
+  // The logo itself gets about as many pixels as a cut logo's face does.
+  const ppu = Math.min(FACE_MAX_PX / Math.max(fbW, fbH), FACE_MIN_LONG_PX / Math.max(1, aspect));
+  const W = Math.max(1, Math.round(fbW * ppu));
+  const H = Math.max(1, Math.round(fbH * ppu));
+  const lx = Math.round((0 - faceBox.x0) * ppu);
+  const ly = Math.round((faceBox.y1 - 1) * ppu);
+  const lw = Math.max(1, Math.round(aspect * ppu));
+  const lh = Math.max(1, Math.round(ppu));
+
+  let source = img;
+  let fresh: Picture | null = null;
+  if (img.vector) {
+    const fullW = lw / (crop.x1 - crop.x0);
+    const fullH = lh / (crop.y1 - crop.y0);
+    fresh = await loadPicture(file, Math.min(8192, Math.round(Math.max(fullW, fullH))));
+    source = fresh;
+  }
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, W, H);
+    // The logo alone, background left out, laid over the white.
+    const layer = document.createElement("canvas");
+    layer.width = lw;
+    layer.height = lh;
+    const lctx = layer.getContext("2d", { willReadFrequently: true });
+    if (!lctx) return null;
+    lctx.drawImage(
+      source.source,
+      crop.x0 * source.width, crop.y0 * source.height,
+      (crop.x1 - crop.x0) * source.width, (crop.y1 - crop.y0) * source.height,
+      0, 0, lw, lh,
+    );
+    if (!background.alpha) {
+      const image = lctx.getImageData(0, 0, lw, lh);
+      const fg = foreground(image.data, lw, lh, background);
+      for (let p = 0; p < lw * lh; p++) if (!fg[p]) image.data[p * 4 + 3] = 0;
+      lctx.putImageData(image, 0, 0);
+    }
+    ctx.drawImage(layer, lx, ly);
+    return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  } finally {
+    fresh?.release();
+  }
 }
 
 /**

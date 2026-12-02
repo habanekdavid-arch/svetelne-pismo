@@ -399,7 +399,7 @@ async function LogoConsultationsPanel() {
               >
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <p className="font-bold" style={{ color: "var(--color-foreground)" }}>
-                    {r.lightBox ? "Svetelný box" : "Logo"} č. {r.id} — {r.name}
+                    {r.make ? r.make.split(" — ")[0] : r.lightBox ? "Svetelný box" : "Logo"} č. {r.id} — {r.name}
                   </p>
                   <p className="text-xs" style={{ color: "var(--color-muted)" }}>
                     {formatDateTime(r.createdAt)}

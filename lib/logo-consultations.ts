@@ -29,6 +29,8 @@ export type LogoConsultation = {
   lightBox: boolean;
   /** The face printed with the logo's own artwork. */
   facePrint: boolean;
+  /** How it is made, in words — projecting sign, neon plex… Empty for older requests. */
+  make: string;
   logoFilename: string;
   logoSize: number;
   hasPreview: boolean;
@@ -71,6 +73,7 @@ async function ensureTable(): Promise<void> {
       // Added after the table first went live — idempotent on every start.
       await sql`ALTER TABLE logo_consultations ADD COLUMN IF NOT EXISTS light_box BOOLEAN NOT NULL DEFAULT false`;
       await sql`ALTER TABLE logo_consultations ADD COLUMN IF NOT EXISTS face_print BOOLEAN NOT NULL DEFAULT false`;
+      await sql`ALTER TABLE logo_consultations ADD COLUMN IF NOT EXISTS make TEXT NOT NULL DEFAULT ''`;
     })();
   }
   return tableReady;
@@ -88,6 +91,7 @@ export async function createLogoConsultation(input: {
   priceCents: number | null;
   lightBox: boolean;
   facePrint: boolean;
+  make?: string;
   logo: LogoFile;
   /** The watermarked preview, base64 JPEG. */
   preview: string | null;
@@ -96,12 +100,12 @@ export async function createLogoConsultation(input: {
   const sql = await getDb();
   const rows = (await sql`
     INSERT INTO logo_consultations
-      (user_id, name, email, phone, note, config, width_mm, height_mm, price_cents, light_box, face_print,
+      (user_id, name, email, phone, note, config, width_mm, height_mm, price_cents, light_box, face_print, make,
        logo_filename, logo_content_type, logo_size, logo_b64, preview_b64)
     VALUES
       (${input.userId}, ${input.name}, ${input.email}, ${input.phone}, ${input.note},
        ${JSON.stringify(input.config)}, ${Math.round(input.widthMm)}, ${Math.round(input.heightMm)}, ${input.priceCents},
-       ${input.lightBox}, ${input.facePrint},
+       ${input.lightBox}, ${input.facePrint}, ${input.make ?? ""},
        ${input.logo.filename}, ${input.logo.contentType}, ${input.logo.content.length},
        ${input.logo.content.toString("base64")}, ${input.preview})
     RETURNING id
@@ -115,7 +119,7 @@ export async function listLogoConsultations(limit = 50): Promise<LogoConsultatio
   // Everything but the files themselves — those are fetched on download.
   const rows = (await sql`
     SELECT id, created_at, name, email, phone, note, config, width_mm, height_mm, price_cents,
-           light_box, face_print, logo_filename, logo_size, (preview_b64 IS NOT NULL) AS has_preview
+           light_box, face_print, make, logo_filename, logo_size, (preview_b64 IS NOT NULL) AS has_preview
     FROM logo_consultations
     ORDER BY created_at DESC
     LIMIT ${limit}
@@ -133,6 +137,7 @@ export async function listLogoConsultations(limit = 50): Promise<LogoConsultatio
     priceCents: r.price_cents === null ? null : Number(r.price_cents),
     lightBox: Boolean(r.light_box),
     facePrint: Boolean(r.face_print),
+    make: typeof r.make === "string" ? r.make : "",
     logoFilename: r.logo_filename,
     logoSize: Number(r.logo_size),
     hasPreview: Boolean(r.has_preview),

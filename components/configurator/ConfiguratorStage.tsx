@@ -58,7 +58,18 @@ import {
   MAX_LOGO_BYTES,
   isLogoFile,
   logoSignSize,
+  circleOutline,
+  outlineBounds,
+  plateCircleRadius,
+  reframe,
+  roundedRectOutline,
+  BLADE_FORM_LABEL,
+  LOGO_SHAPE_LABEL,
+  PLATE_MARGIN,
+  type BladeForm,
+  type BladeSides,
   type LogoAsset,
+  type LogoOutline,
   type LogoShape,
   type LogoVersion,
 } from "@/lib/logo";
@@ -134,8 +145,43 @@ function initialConfig(sampleText: string): Config {
 function releaseLogo(logo: LogoAsset | null): void {
   if (!logo) return;
   URL.revokeObjectURL(logo.url);
-  for (const v of [logo.cut, logo.box]) if (v?.faceUrl) URL.revokeObjectURL(v.faceUrl);
+  for (const v of [logo.cut, logo.box, logo.plate]) if (v?.faceUrl) URL.revokeObjectURL(v.faceUrl);
 }
+
+/**
+ * A projecting sign's panel for this logo: the plate round the logo, or a
+ * circle or a rectangle round it — reframed so the ordered height is the
+ * height of the whole sign, with the face picture's box to match.
+ */
+function bladeOutline(logo: LogoAsset, form: BladeForm): LogoVersion | null {
+  const plate = logo.plate;
+  if (!plate) return null;
+  const a = logo.cut?.outline.aspect ?? plate.outline.aspect;
+  const base: LogoOutline =
+    form === "circle" ? circleOutline(a / 2, 0.5, plateCircleRadius(a))
+    : form === "rect" ? roundedRectOutline({ x0: -PLATE_MARGIN, y0: -PLATE_MARGIN, x1: a + PLATE_MARGIN, y1: 1 + PLATE_MARGIN }, PLATE_MARGIN * 0.8)
+    : plate.outline;
+  const framed = reframe(base, outlineBounds(base), plate.faceBox ? [plate.faceBox] : []);
+  return { outline: framed.outline, faceUrl: plate.faceUrl, faceBox: framed.boxes[0] };
+}
+
+/** The width ÷ height of that panel — the light box limits are read off it. */
+function bladeAspect(logo: LogoAsset, form: BladeForm): number | null {
+  return bladeOutline(logo, form)?.outline.aspect ?? null;
+}
+
+/** The colours LED neon flex comes in. */
+const NEON_COLORS: { value: string; label: string }[] = [
+  { value: "#ffe3b8", label: "teplá biela" },
+  { value: "#f4f8ff", label: "studená biela" },
+  { value: "#ff2d3a", label: "červená" },
+  { value: "#ff4fa8", label: "ružová" },
+  { value: "#ff8a1f", label: "oranžová" },
+  { value: "#ffe14a", label: "žltá" },
+  { value: "#3dff6e", label: "zelená" },
+  { value: "#2aa8ff", label: "modrá" },
+  { value: "#a64dff", label: "fialová" },
+];
 
 function sameColor(a: string | undefined, b: string | undefined): boolean {
   return (a ?? "").toLowerCase() === (b ?? "").toLowerCase();
@@ -228,6 +274,11 @@ function Configurator() {
   // one colour from step 5.
   const [logoShape, setLogoShape] = useState<LogoShape>("cut");
   const [facePrint, setFacePrint] = useState(true);
+  // A projecting sign: its shape, and printed and lit on one face or both.
+  const [bladeForm, setBladeForm] = useState<BladeForm>("logo");
+  const [bladeSides, setBladeSides] = useState<BladeSides>(2);
+  // Neon plex: the colour of the neon flex.
+  const [neonColor, setNeonColor] = useState<string>(NEON_COLORS[0].value);
   // A file being dragged over step 1.
   const [logoDrag, setLogoDrag] = useState(false);
   const [logoBusy, setLogoBusy] = useState(false);
@@ -261,18 +312,47 @@ function Configurator() {
 
   // Height is the only dimension chosen; the build turns it into a thickness.
   // The version of the logo being made, and whether its face is printed.
-  const logoVersion: LogoVersion | null = logo
-    ? (logoShape === "box" ? logo.box : logo.cut) ?? logo.cut ?? logo.box
-    : null;
-  const lightBox = !!logo && logoVersion === logo.box;
+  // A projecting sign is the panel round the logo (lib/logo.ts plate) — in its
+  // own shape, or a circle or a rectangle round the logo — reframed so the
+  // ordered height is the height of the whole sign. A neon is the same panel
+  // in clear acrylic, its tube along the logo's own lines.
+  const bladeVersion = useMemo(() => (logo ? bladeOutline(logo, bladeForm) : null), [logo, bladeForm]);
+  const neonVersion = useMemo<{ plate: LogoOutline; lines: LogoOutline } | null>(() => {
+    const plate = logo?.plate;
+    const cut = logo?.cut;
+    if (!plate || !cut) return null;
+    const frame = outlineBounds(plate.outline);
+    return { plate: reframe(plate.outline, frame).outline, lines: reframe(cut.outline, frame).outline };
+  }, [logo]);
+  const neonMode = !!logo && logoShape === "neon" && !!neonVersion;
+  const bladeMode = !!logo && logoShape === "blade" && !!bladeVersion;
+  const logoVersion = useMemo<LogoVersion | null>(() => (logo
+    ? bladeMode
+      ? bladeVersion
+      : neonMode && neonVersion
+        ? { outline: neonVersion.plate, faceUrl: null }
+        : (logoShape === "box" ? logo.box : logo.cut) ?? logo.cut ?? logo.box
+    : null), [logo, bladeMode, bladeVersion, neonMode, neonVersion, logoShape]);
+  // A projecting sign is priced and built like a light box: alurol with a
+  // printed acrylic face.
+  const lightBox = !!logo && (bladeMode || (logoVersion === logo.box && !!logo.box));
   // A light box is its own product in the price list (lib/options.ts
   // LIGHT_BOX_*): alurol with a plexi face, lit from the front or not at all,
   // at most 4 × 2 m. Only that is offered while the logo is made as one.
   const boxAspect = lightBox && logoVersion ? logoVersion.outline.aspect : null;
-  const variantChoices = lightBox ? VARIANTS.filter((v) => LIGHT_BOX_VARIANTS.includes(v.id)) : VARIANTS;
+  const variantChoices = neonMode
+    ? VARIANTS.filter((v) => v.id === "front")
+    : lightBox ? VARIANTS.filter((v) => LIGHT_BOX_VARIANTS.includes(v.id)) : VARIANTS;
   const groupsMade = MATERIAL_GROUPS.filter((g) =>
     lightBox ? g.id === LIGHT_BOX_GROUP : buildsFor(variant, g.id).length > 0);
   const printedFace = !!logoVersion?.faceUrl && facePrint;
+
+  // How the logo is made, in words — for the consultation request.
+  const logoMake = !logo ? "" : bladeMode
+    ? `${LOGO_SHAPE_LABEL.blade} — ${BLADE_FORM_LABEL[bladeForm]}, ${bladeSides === 2 ? "obojstranná" : "jednostranná"}`
+    : neonMode
+      ? `${LOGO_SHAPE_LABEL.neon} — farba ${NEON_COLORS.find((c) => c.value === neonColor)?.label ?? neonColor}`
+      : LOGO_SHAPE_LABEL[lightBox ? "box" : "cut"];
 
   // The price list's rules that read the text read a logo as capitals.
   const ruleText = logo ? LOGO_RULE_TEXT : config.text;
@@ -490,12 +570,12 @@ function Configurator() {
       const { traceLogo } = await import("@/lib/logo-trace");
       const traced = await traceLogo(file);
       const version = (v: typeof traced.cut): LogoVersion | null =>
-        v ? { outline: v.outline, faceUrl: v.face ? URL.createObjectURL(v.face) : null } : null;
+        v ? { outline: v.outline, faceUrl: v.face ? URL.createObjectURL(v.face) : null, faceBox: v.faceBox } : null;
       setLogo((prev) => {
         releaseLogo(prev);
         // A PDF has no picture an <img> can show — its drawn page stands in.
         const url = URL.createObjectURL(traced.rendered ?? file);
-        return { file, url, cut: version(traced.cut), box: version(traced.box) };
+        return { file, url, cut: version(traced.cut), box: version(traced.box), plate: version(traced.plate) };
       });
       setLogoShape(traced.box ? "box" : "cut");
       setFacePrint(true);
@@ -573,6 +653,31 @@ function Configurator() {
     setTouched(false);
     setSceneKey((k) => k + 1);
     document.getElementById("konfigurator")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  /** How the logo is made — see the options in step 1. */
+  function chooseLogoShape(id: LogoShape) {
+    if (!logo) return;
+    setLogoShape(id);
+    setConsultOpen(false);
+    if (id === "blade") {
+      // A projecting sign is a lit light box: shown lit, at night.
+      setManualMode("night");
+      setFacePrint(true);
+      const aspect = bladeAspect(logo, bladeForm);
+      patch(reconcile(variantFields("front"), true, aspect));
+    } else if (id === "neon") {
+      setManualMode("night");
+      patch(reconcile(variantFields("front"), true, null));
+    } else {
+      const made = id === "box" ? logo.box : logo.cut;
+      patch(reconcile({}, true, id === "box" && made ? made.outline.aspect : null));
+    }
+  }
+
+  function chooseBladeForm(form: BladeForm) {
+    setBladeForm(form);
+    if (logo) patch(reconcile({}, true, bladeAspect(logo, form)));
   }
 
   function clearLogo() {
@@ -834,6 +939,10 @@ function Configurator() {
               text={config.text}
               logo={logoVersion?.outline ?? null}
               logoFace={printedFace ? logoVersion?.faceUrl : null}
+              logoFaceBox={logoVersion?.faceBox ?? null}
+              mount={bladeMode ? "blade" : "wall"}
+              bladeSides={bladeSides}
+              neon={neonMode && neonVersion ? { lines: neonVersion.lines, color: neonColor } : null}
               font={config.font}
               lightColor={litColor}
               letterColor={config.bodyColor}
@@ -909,7 +1018,11 @@ function Configurator() {
               typed, and every dot shows the customer's own first letter. ── */}
           <StepCard
             step={1}
-            title={logo ? (lightBox ? t("Logo — svetelný box") : t("Logo")) : t("Text a font")}
+            title={logo
+              ? bladeMode ? t("Logo — svetelná vystrčka")
+                : neonMode ? t("Logo — neón plex")
+                : lightBox ? t("Logo — svetelný box") : t("Logo")
+              : t("Text a font")}
             aside={logo ? logo.file.name : currentFont?.name}
             drop={logoDropProps}
             dropping={logoDrag}
@@ -957,38 +1070,91 @@ function Configurator() {
                     </button>
                   </div>
                 </div>
-                {/* A logo on a coloured background: a light box, or the logo alone. */}
-                {logo.box && logo.cut && (
-                  <div role="radiogroup" aria-label={t("Ako vyrobiť logo")} className="mt-3 grid grid-cols-2 gap-2 lg:mt-2.5">
-                    {([
-                      ["box", t("Svetelný box"), t("celý obrázok aj s pozadím")],
-                      ["cut", t("Len logo"), t("vyrezané, bez pozadia")],
-                    ] as const).map(([id, label, sub]) => (
-                      <button
-                        key={id}
-                        type="button"
-                        role="radio"
-                        aria-checked={logoShape === id}
-                        onClick={() => {
-                          setLogoShape(id);
-                          const made = id === "box" ? logo.box : logo.cut;
-                          patch(reconcile({}, true, id === "box" && made ? made.outline.aspect : null));
-                        }}
-                        className="rounded-xl px-3 py-2 text-left lg:py-1.5"
-                        style={logoShape === id
-                          ? { background: "color-mix(in srgb, var(--accent) 14%, var(--color-background))", border: "1.5px solid var(--accent)" }
-                          : { background: "var(--color-surface)", border: "1.5px solid var(--color-border)" }}
-                      >
-                        <span className="block text-[13px] font-extrabold" style={{ color: "var(--color-foreground)" }}>{label}</span>
-                        <span className="block text-[11.5px]" style={{ color: "var(--color-muted)" }}>{sub}</span>
-                      </button>
-                    ))}
+                {/* How the logo is made: cut out on its own, a light box (a logo on
+                    a coloured background), a projecting sign, or neon plex. */}
+                <div role="radiogroup" aria-label={t("Ako vyrobiť logo")} className="mt-3 grid grid-cols-2 gap-2 lg:mt-2.5">
+                  {([
+                    ["cut", t("Len logo"), t("vyrezané, bez pozadia"), !!logo.cut],
+                    ["box", t("Svetelný box"), t("celý obrázok aj s pozadím"), !!logo.box],
+                    ["blade", t("Svetelná vystrčka"), t("kolmo na stenu, na konzole"), !!logo.plate],
+                    ["neon", t("Neón plex"), t("LED neón na čírom plexi"), !!logo.plate && !!logo.cut],
+                  ] as const).filter(([, , , ok]) => ok).map(([id, label, sub]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="radio"
+                      aria-checked={logoShape === id}
+                      onClick={() => chooseLogoShape(id)}
+                      className="rounded-xl px-3 py-2 text-left lg:py-1.5"
+                      style={logoShape === id
+                        ? { background: "color-mix(in srgb, var(--accent) 14%, var(--color-background))", border: "1.5px solid var(--accent)" }
+                        : { background: "var(--color-surface)", border: "1.5px solid var(--color-border)" }}
+                    >
+                      <span className="block text-[13px] font-extrabold" style={{ color: "var(--color-foreground)" }}>{label}</span>
+                      <span className="block text-[11.5px]" style={{ color: "var(--color-muted)" }}>{sub}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {bladeMode && (
+                  <div className="mt-2.5 space-y-2">
+                    <ChipRow
+                      label={t("Tvar")}
+                      value={bladeForm}
+                      onChange={(v) => chooseBladeForm(v as BladeForm)}
+                      options={[
+                        ["logo", t("Podľa loga")],
+                        ["circle", t("Kruh")],
+                        ["rect", t("Obdĺžnik")],
+                      ]}
+                    />
+                    <ChipRow
+                      label={t("Strany")}
+                      value={String(bladeSides)}
+                      onChange={(v) => setBladeSides(v === "1" ? 1 : 2)}
+                      options={[
+                        ["2", t("Obojstranná")],
+                        ["1", t("Jednostranná")],
+                      ]}
+                    />
                   </div>
                 )}
+
+                {neonMode && (
+                  <div className="mt-2.5">
+                    <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.08em]" style={{ color: "var(--color-muted)" }}>
+                      {t("Farba neónu")} — {t(NEON_COLORS.find((c) => c.value === neonColor)?.label ?? "")}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {NEON_COLORS.map((c) => (
+                        <button
+                          key={c.value}
+                          type="button"
+                          aria-label={t(c.label)}
+                          aria-pressed={neonColor === c.value}
+                          title={t(c.label)}
+                          onClick={() => setNeonColor(c.value)}
+                          className="h-7 w-7 rounded-full transition"
+                          style={{
+                            background: c.value,
+                            boxShadow: neonColor === c.value
+                              ? `0 0 0 2px var(--color-background), 0 0 0 4px var(--accent), 0 0 12px ${c.value}`
+                              : `0 0 0 1px var(--color-border), 0 0 8px ${c.value}80`,
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 <Hint>
-                  {lightBox
-                    ? t("Logo má farebné pozadie, preto ho vyrobíme ako svetelný box: celá plocha obrázka s potlačou čela, presvietená zvnútra.")
-                    : t("Logo sa vyrobí ako jeden tvar — rozmer, svietenie, prevedenie aj farby nastavíte v ďalších krokoch.")}
+                  {bladeMode
+                    ? t("Svetelná vystrčka: svetelný box kolmo na stenu, na konzole — logo vytlačené na čele, viditeľné z oboch strán ulice. Tvar a strany zvoľte vyššie.")
+                    : neonMode
+                      ? t("Neón plex: LED neón ohnutý podľa línií loga, na čírom plexiskle vyrezanom okolo neho. Cenu pripravíme v ponuke.")
+                      : lightBox
+                        ? t("Logo má farebné pozadie, preto ho vyrobíme ako svetelný box: celá plocha obrázka s potlačou čela, presvietená zvnútra.")
+                        : t("Logo sa vyrobí ako jeden tvar — rozmer, svietenie, prevedenie aj farby nastavíte v ďalších krokoch.")}
                 </Hint>
               </>
             ) : (
@@ -1057,7 +1223,9 @@ function Configurator() {
           <StepCard
             step={2}
             title={t("Rozmer")}
-            aside={logo ? t("hrúbka {mm} mm", { mm: depthMm }) : t("hrúbka písma {mm} mm", { mm: depthMm })}
+            aside={neonMode
+              ? t("číre plexi 8 mm")
+              : logo ? t("hrúbka {mm} mm", { mm: depthMm }) : t("hrúbka písma {mm} mm", { mm: depthMm })}
           >
             {/* The letter height is typed in — the only way to set it; the whole
                 nápis, which has to fit the wall, is shown beside it. */}
@@ -1114,6 +1282,9 @@ function Configurator() {
             )}
           </StepCard>
 
+          {/* A neon is its own build — acrylic and the flex's colour — so the
+              catalogue's builds and colours do not apply to it. */}
+          {!neonMode && (<>
           {/* ── 4 · Material ── */}
           <StepCard
             step={4}
@@ -1233,6 +1404,7 @@ function Configurator() {
               </Hint>
             )}
           </StepCard>
+          </>)}
 
         </div>
         </div>{/* settings column */}
@@ -1245,7 +1417,16 @@ function Configurator() {
               <div className="text-sm font-semibold" style={{ color: "var(--color-muted)" }}>
                 {logo ? t("Orientačná cena s DPH") : t("Cena s DPH")}
               </div>
-              {signedIn ? (
+              {neonMode ? (
+                <div className="mt-1 max-w-md">
+                  <div className="text-2xl font-extrabold tracking-tight" style={{ color: "var(--color-foreground)" }}>
+                    {t("Cenu pripravíme v ponuke")}
+                  </div>
+                  <div className="mt-1 text-xs" style={{ color: "var(--color-muted-light)" }}>
+                    {t("Neón plex naceníme podľa dĺžky neónu a veľkosti plexi — pošlite nám žiadosť o konzultáciu.")}
+                  </div>
+                </div>
+              ) : signedIn ? (
                 <>
                   <div
                     className="mt-1 text-4xl font-extrabold tracking-tight"
@@ -1486,6 +1667,7 @@ function Configurator() {
                 size={signSize}
                 lightBox={lightBox}
                 facePrint={printedFace}
+                make={logoMake}
               />
             </div>
           )}
@@ -1663,6 +1845,42 @@ function SizeReadout({ label, value, strong }: { label: string; value: string; s
       <p className="mt-0.5 text-[18px] font-black leading-tight tabular-nums" style={{ color: "var(--color-foreground)" }}>
         {value}
       </p>
+    </div>
+  );
+}
+
+/** A small labelled row of choices — a projecting sign's shape and sides. */
+function ChipRow({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: [string, string][];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={label}>
+      <span className="mr-1 text-[11px] font-bold uppercase tracking-[0.08em]" style={{ color: "var(--color-muted)" }}>
+        {label}
+      </span>
+      {options.map(([id, text]) => (
+        <button
+          key={id}
+          type="button"
+          role="radio"
+          aria-checked={value === id}
+          onClick={() => onChange(id)}
+          className="rounded-full px-3 py-1 text-[12px] font-bold transition"
+          style={value === id
+            ? { background: "var(--color-foreground)", color: "var(--color-background)" }
+            : { background: "var(--color-surface)", color: "var(--color-foreground-soft)", border: "1px solid var(--color-border)" }}
+        >
+          {text}
+        </button>
+      ))}
     </div>
   );
 }

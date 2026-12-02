@@ -63,6 +63,9 @@ export type LogoOutline = {
   maxPartH: number;
 };
 
+/** A box in logo heights — x from x0 to x1, y from y0 (bottom) to y1. */
+export type LogoBox = { x0: number; y0: number; x1: number; y1: number };
+
 /** One way of making the sign from a logo file. */
 export type LogoVersion = {
   outline: LogoOutline;
@@ -71,6 +74,12 @@ export type LogoVersion = {
    * when it is printed with the design. Null if it could not be made.
    */
   faceUrl: string | null;
+  /**
+   * The box the face picture covers, in the outline's own units. Left out it
+   * is the outline's box, 0…aspect × 0…1 — a panel round the logo (a
+   * projecting sign) is bigger than the logo, and its picture with it.
+   */
+  faceBox?: LogoBox;
 };
 
 /**
@@ -78,7 +87,16 @@ export type LogoVersion = {
  * background — as a light box, the whole picture one lit rectangle with the
  * artwork printed on its face.
  */
-export type LogoShape = "cut" | "box";
+export type LogoShape = "cut" | "box" | "blade" | "neon";
+
+/**
+ * A projecting sign (svetelná vystrčka) — a light box standing out from the
+ * wall on a bracket, its face printed with the logo: shaped round the logo
+ * itself, or a circle or a rectangle round it.
+ */
+export type BladeForm = "logo" | "circle" | "rect";
+/** Printed and lit on both faces (seen from both ways along the street), or on one. */
+export type BladeSides = 2 | 1;
 
 /** The customer's logo as the configurator holds it. */
 export type LogoAsset = {
@@ -89,7 +107,156 @@ export type LogoAsset = {
   cut: LogoVersion | null;
   /** The light box — only for a logo on a coloured background. */
   box: LogoVersion | null;
+  /**
+   * The logo's silhouette grown outward into one panel, holes closed, with
+   * the artwork on a white face — the shape of a projecting sign and of the
+   * clear acrylic a neon sits on. Its outline is in the cut logo's units, so
+   * the two line up; `faceBox` is big enough for a circle or a rectangle round
+   * the logo too. Null when the logo could not be traced.
+   */
+  plate: LogoVersion | null;
 };
+
+/** Every point of an outline's contours (curve handles included) — its rough box. */
+export function outlineBounds(outline: LogoOutline): LogoBox {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const take = (x: number, y: number) => {
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+  };
+  for (const part of outline.parts) {
+    for (const c of [part.outer, ...part.holes]) {
+      take(c.x, c.y);
+      for (const s of c.segments) {
+        if (s.t === "Q") take(s.cx, s.cy);
+        take(s.x, s.y);
+      }
+    }
+  }
+  return Number.isFinite(x0) ? { x0, y0, x1, y1 } : { x0: 0, y0: 0, x1: outline.aspect, y1: 1 };
+}
+
+function moveContour(c: LogoContour, f: (x: number, y: number) => [number, number]): LogoContour {
+  const [x, y] = f(c.x, c.y);
+  return {
+    x,
+    y,
+    segments: c.segments.map((s): LogoSegment => {
+      const [px, py] = f(s.x, s.y);
+      if (s.t === "Q") {
+        const [cx, cy] = f(s.cx, s.cy);
+        return { t: "Q", cx, cy, x: px, y: py };
+      }
+      return { t: "L", x: px, y: py };
+    }),
+  };
+}
+
+/**
+ * Moves and scales an outline (and the boxes that go with it) so that `frame`
+ * becomes 0…aspect × 0…1: the ordered height is then the height of `frame` —
+ * the whole projecting sign, not the logo printed on it.
+ */
+export function reframe(
+  outline: LogoOutline,
+  frame: LogoBox,
+  boxes: LogoBox[] = [],
+): { outline: LogoOutline; boxes: LogoBox[] } {
+  const h = Math.max(1e-6, frame.y1 - frame.y0);
+  const f = (x: number, y: number): [number, number] => [(x - frame.x0) / h, (y - frame.y0) / h];
+  const k = 1 / (h * h);
+  const parts = outline.parts.map((p) => ({ outer: moveContour(p.outer, f), holes: p.holes.map((c) => moveContour(c, f)) }));
+  return {
+    outline: {
+      parts,
+      aspect: (frame.x1 - frame.x0) / h,
+      inkRatio: outline.inkRatio,
+      partsArea: outline.partsArea * k,
+      maxPartW: outline.maxPartW / h,
+      maxPartH: outline.maxPartH / h,
+    },
+    boxes: boxes.map((b) => {
+      const [bx0, by0] = f(b.x0, b.y0);
+      const [bx1, by1] = f(b.x1, b.y1);
+      return { x0: bx0, y0: by0, x1: bx1, y1: by1 };
+    }),
+  };
+}
+
+/** A solid outline that is one closed contour — a circle or a rectangle. */
+function singlePart(outer: LogoContour, frame: LogoBox, inkRatio: number): LogoOutline {
+  const w = frame.x1 - frame.x0;
+  const h = frame.y1 - frame.y0;
+  return { parts: [{ outer, holes: [] }], aspect: w / h, inkRatio, partsArea: w * h, maxPartW: w, maxPartH: h };
+}
+
+/** A circle through `frame`'s middle, as eight quadratic arcs. */
+export function circleOutline(cx: number, cy: number, r: number): LogoOutline {
+  const n = 8;
+  const segments: LogoSegment[] = [];
+  const k = r / Math.cos(Math.PI / n);
+  for (let i = 1; i <= n; i++) {
+    const a = (i * 2 * Math.PI) / n;
+    const m = ((i - 0.5) * 2 * Math.PI) / n;
+    segments.push({ t: "Q", cx: cx + k * Math.cos(m), cy: cy + k * Math.sin(m), x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) });
+  }
+  const frame = { x0: cx - r, y0: cy - r, x1: cx + r, y1: cy + r };
+  return singlePart({ x: cx + r, y: cy, segments }, frame, Math.PI / 4);
+}
+
+/** A rectangle with rounded corners of radius `r`. */
+export function roundedRectOutline(b: LogoBox, r: number): LogoOutline {
+  const rr = Math.max(0, Math.min(r, (b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2));
+  const segments: LogoSegment[] = [
+    { t: "L", x: b.x1 - rr, y: b.y0 },
+    { t: "Q", cx: b.x1, cy: b.y0, x: b.x1, y: b.y0 + rr },
+    { t: "L", x: b.x1, y: b.y1 - rr },
+    { t: "Q", cx: b.x1, cy: b.y1, x: b.x1 - rr, y: b.y1 },
+    { t: "L", x: b.x0 + rr, y: b.y1 },
+    { t: "Q", cx: b.x0, cy: b.y1, x: b.x0, y: b.y1 - rr },
+    { t: "L", x: b.x0, y: b.y0 + rr },
+    { t: "Q", cx: b.x0, cy: b.y0, x: b.x0 + rr, y: b.y0 },
+  ];
+  return singlePart({ x: b.x0 + rr, y: b.y0, segments }, b, 1);
+}
+
+/** What each way of making a logo is called — on the sheet, in e-mails and in the admin. */
+export const LOGO_SHAPE_LABEL: Record<LogoShape, string> = {
+  cut: "Logo vyrezané bez pozadia",
+  box: "Svetelný box — celý obrázok aj s farebným pozadím",
+  blade: "Svetelná vystrčka",
+  neon: "Neón plex — LED neón na čírom plexiskle",
+};
+
+export const BLADE_FORM_LABEL: Record<BladeForm, string> = {
+  logo: "tvar podľa loga",
+  circle: "kruh",
+  rect: "obdĺžnik",
+};
+
+/**
+ * How far a projecting sign's panel, or a neon's clear acrylic, reaches past
+ * the logo — in logo heights.
+ */
+export const PLATE_MARGIN = 0.09;
+
+/**
+ * The square the plate's face picture covers: big enough for a circle round
+ * the whole logo (circle centred on the logo, through its corners, plus the
+ * margin) — and so for the panel and a rectangle too.
+ */
+export function plateFaceBox(aspect: number): LogoBox {
+  const r = plateCircleRadius(aspect);
+  const cx = aspect / 2;
+  return { x0: cx - r, y0: 0.5 - r, x1: cx + r, y1: 0.5 + r };
+}
+
+/** A circular projecting sign: through the logo's corners, plus the margin. */
+export function plateCircleRadius(aspect: number): number {
+  return Math.hypot(aspect / 2, 0.5) + PLATE_MARGIN;
+}
 
 /** A light box's outline: one rectangle, the whole picture. */
 export function logoBoxOutline(aspect: number): LogoOutline {
