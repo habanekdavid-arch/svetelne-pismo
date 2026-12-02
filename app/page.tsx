@@ -4,6 +4,7 @@ import ShowcaseSection from "@/components/sections/ShowcaseSection";
 import HowItWorks from "@/components/sections/HowItWorks";
 import MaterialsSection from "@/components/sections/MaterialsSection";
 import FaqContactSection from "@/components/sections/FaqContactSection";
+import PricingSection from "@/components/sections/PricingSection";
 
 export default function Home() {
   return (
@@ -26,7 +27,10 @@ export default function Home() {
       {/* 4 — Materiály */}
       <MaterialsSection />
 
-      {/* 5 — Časté otázky a kontaktný formulár */}
+      {/* 5 — Cenník */}
+      <PricingSection />
+
+      {/* 6 — Časté otázky a kontaktný formulár */}
       <FaqContactSection />
     </main>
   );
