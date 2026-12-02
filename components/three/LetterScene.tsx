@@ -606,7 +606,7 @@ type SolidLetterMeshProps = {
   faceMap?: THREE.Texture | null;
   /**
    * The back is a face too — a double-sided projecting sign, printed and lit
-   * both ways. The print is mirrored there, so it reads right from behind.
+   * both ways. From behind the print is a mirror image, like the panel's shape.
    */
   doubleFace?: boolean;
 };
@@ -635,25 +635,12 @@ function SolidLetterMesh({ geometry, materials, faceMap, doubleFace }: SolidLett
   }, [front, faceMap]);
   useEffect(() => () => printed?.dispose(), [printed]);
 
-  // The back face of a double-sided sign: the same face, its print mirrored
-  // (the back cap carries the same UVs as the front, seen from the other side).
-  const backFace = useMemo(() => {
-    if (!doubleFace) return null;
-    if (!printed || !faceMap) return null;
-    const map = faceMap.clone();
-    map.repeat.x = -faceMap.repeat.x;
-    map.offset.x = 1 - faceMap.offset.x;
-    map.needsUpdate = true;
-    const m = printed.clone();
-    m.map = map;
-    if (m.emissiveMap) m.emissiveMap = map;
-    m.needsUpdate = true;
-    return m;
-  }, [doubleFace, printed, faceMap]);
-  useEffect(() => () => {
-    backFace?.map?.dispose();
-    backFace?.dispose();
-  }, [backFace]);
+  // The back face of a double-sided sign carries the same print, seen from
+  // behind — a mirror image. That is how a projecting sign is made: the panel
+  // follows the logo, so from the other side its shape is mirrored too, and
+  // only the mirrored print fits it. The back cap has the same UVs as the
+  // front, so the face material itself, seen from behind, is that mirror.
+  const backFace = doubleFace ? printed : null;
 
   const list = useMemo(() => {
     const arr: THREE.MeshPhysicalMaterial[] = [];
@@ -981,17 +968,21 @@ function NeonSign({ plate, lines, heightMm, color, glow, shade, onBounds }: Neon
 
   const acrylic = useMemo(
     () => new THREE.MeshPhysicalMaterial({
+      // Clear cast acrylic: see-through, with sharp reflections of the room on
+      // its face and a faint green-blue cast where light runs through its
+      // thickness, like real plexi at its cut edge.
       color: 0xffffff,
       metalness: 0,
-      roughness: 0.03,
-      transmission: 0.95,
+      roughness: 0.02,
+      transmission: 1,
       thickness: depth,
       ior: 1.49,
+      attenuationColor: new THREE.Color(0xd8f0ec),
+      attenuationDistance: depth * 6,
+      specularIntensity: 1,
       clearcoat: 1,
-      clearcoatRoughness: 0,
-      transparent: true,
-      opacity: 0.35,
-      envMapIntensity: 2.2,
+      clearcoatRoughness: 0.02,
+      envMapIntensity: 3,
     }),
     [depth],
   );
