@@ -13,15 +13,19 @@ import { netToGross } from "@/lib/vat";
 //
 // The unit prices are net; VAT is added for display (lib/vat.ts).
 
+/** Najnižšia cena za jeden nápis bez DPH (od 2. 12. 2026). */
+export const MIN_PRICE_NET = 250;
+
 /**
- * Najnižšia cena za jeden nápis — € S DPH.
+ * Najnižšia cena za jeden nápis — € S DPH: 250 € + 23 % = 307,50 €, na celé
+ * eurá ako každá cena nápisu (stĺpec `price` v objednávkach je v celých eurách).
  *
  * Aj ten najmenší nápis stojí prípravu, materiál, balenie a čas pri stroji,
  * a to sa nezmenší s plochou: pár malých písmen by podľa €/m² vyšlo na
  * jednotky eur, za čo sa vyrobiť nedá. Platí na nápis, nie na objednávku —
  * tri drobné nápisy sú tri kusy práce.
  */
-export const MIN_PRICE_GROSS = 50;
+export const MIN_PRICE_GROSS = Math.round(netToGross(MIN_PRICE_NET));
 
 // Estimates used only while the webfont is still loading and the sign has not
 // been measured yet. Calibrated against real measurements of "PIZZA",

@@ -13,7 +13,7 @@ import type { ColorOption, Config, MaterialGroupId, VariantId } from "@/lib/type
 import { useSharedConfig } from "@/lib/config-context";
 import { useCart } from "@/lib/cart-context";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
-import { calculatePrice, priceBreakdown, isMinimumPrice, MIN_PRICE_GROSS } from "@/lib/pricing";
+import { calculatePrice, priceBreakdown, isMinimumPrice, MIN_PRICE_GROSS, MIN_PRICE_NET } from "@/lib/pricing";
 import { formatEur, netFromGross, VAT_RATE, formatAmount } from "@/lib/vat";
 import {
   CATALOGUE_FONTS,
@@ -1375,11 +1375,9 @@ function Configurator() {
                     {formatEur(price)}
                   </div>
                   <div className="mt-1 text-xs" style={{ color: "var(--color-muted-light)" }}>
-                    {logo
-                      ? t("Presnú cenu loga potvrdíme po konzultácii — teraz nič neplatíte.")
-                      : atMinimum
-                        ? t("Minimálna cena za nápis je {min} € s DPH.", { min: MIN_PRICE_GROSS })
-                        : t("Cena je vrátane DPH. Doprava sa pripočíta v košíku.")}
+                    {atMinimum
+                      ? t("Minimálna cena za nápis je {net} € bez DPH ({min} € s DPH).", { net: MIN_PRICE_NET, min: MIN_PRICE_GROSS })
+                      : t("Cena je vrátane DPH. Doprava sa pripočíta v košíku.")}
                   </div>
                 </>
               ) : (
