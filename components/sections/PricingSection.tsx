@@ -1,7 +1,7 @@
 import Link from "next/link";
 import EyebrowPill from "@/components/ui/EyebrowPill";
 import { LIGHT_BOX_LIT, LIGHT_BOX_PLAIN, MATERIALS } from "@/lib/options";
-import { MIN_PRICE_GROSS } from "@/lib/pricing";
+import { MIN_PRICE_GROSS, MIN_PRICE_NET } from "@/lib/pricing";
 import { DELIVERY_PRICES } from "@/lib/shipping";
 import { CREW, HOURLY_RATE, INSTALL_HOURS, PLATFORM_PER_DAY } from "@/lib/installation";
 import { netToGross, formatEur } from "@/lib/vat";
@@ -84,7 +84,7 @@ export default async function PricingSection() {
           {[
             t("Ceny za m² vrátane DPH"),
             t("Svetelné spredu aj zozadu za rovnakú cenu"),
-            t("Najmenej {price} za nápis", { price: formatEur(MIN_PRICE_GROSS) }),
+            t("Najmenej {net} bez DPH ({price} s DPH) za nápis", { net: formatEur(MIN_PRICE_NET), price: formatEur(MIN_PRICE_GROSS) }),
           ].map((f) => (
             <span
               key={f}
