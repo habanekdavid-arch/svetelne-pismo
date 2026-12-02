@@ -111,10 +111,21 @@ export default async function OrderPage({ params, searchParams }: Props) {
 
         {group.installationRequest && (
           <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
-            <p className="font-bold">{t("Dopyt na cenu za inštaláciu")}</p>
+            <p className="font-bold">{group.installationRequest.price ? t("Inštalácia") : t("Dopyt na cenu za inštaláciu")}</p>
             <p>{t("Miesto inštalácie:")} {formatAddress(group.installationRequest.address)}</p>
+            {group.installationRequest.price && (
+              <p>
+                {t("{km} km z Prievidze", { km: group.installationRequest.price.km })}
+                {group.installationRequest.platform ? ` · ${t("s plošinou")}` : ""}
+                {" · "}{formatEur(group.installationRequest.price.totalCents / 100)}
+              </p>
+            )}
             {group.installationRequest.note && <p className="whitespace-pre-line">{group.installationRequest.note}</p>}
-            <p className="mt-1 text-xs">{t("Pripravíme cenovú ponuku na inštaláciu a pošleme vám ju e-mailom.")}</p>
+            <p className="mt-1 text-xs">
+              {group.installationRequest.price
+                ? t("Keď bude nápis hotový, ozveme sa vám a dohodneme termín montáže.")
+                : t("Pripravíme cenovú ponuku na inštaláciu a pošleme vám ju e-mailom.")}
+            </p>
           </div>
         )}
 

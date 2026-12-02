@@ -266,10 +266,10 @@ const messages: Messages = {
     hu: "Mennyibe kerül a szállítás?",
     de: "Was kostet der Versand?",
   },
-  "Osobný odber je zadarmo — v Prievidzi na adrese 4from media, s.r.o., M. Hodžu 393/5, alebo vám nápis odovzdáme osobne kdekoľvek v Bratislave. Kuriérom DPD na adresu 18,45 € (s DPH). Nápis, ktorý je na balík príliš veľký, posielame prepravou na dohodu — cenu potvrdíme pred výrobou.": {
-    en: "Personal collection is free — in Prievidza at 4from media, s.r.o., M. Hodžu 393/5, or we will hand the sign over in person anywhere in Bratislava. DPD courier to your address costs €18.45 (incl. VAT). A sign too large for a parcel is shipped by arranged transport — we confirm the price before production.",
-    hu: "A személyes átvétel ingyenes — Prievidzán a 4from media, s.r.o., M. Hodžu 393/5 címen, vagy Pozsonyban bárhol személyesen átadjuk a feliratot. DPD futárral a megadott címre 18,45 € (ÁFÁ-val). A csomagnak túl nagy feliratot egyeztetett szállítással küldjük — az árat a gyártás előtt megerősítjük.",
-    de: "Die Abholung ist kostenlos — in Prievidza bei 4from media, s.r.o., M. Hodžu 393/5, oder wir übergeben Ihnen den Schriftzug persönlich überall in Bratislava. Per DPD-Kurier an Ihre Adresse 18,45 € (inkl. MwSt.). Ein Schriftzug, der für ein Paket zu groß ist, wird per vereinbartem Transport versendet — den Preis bestätigen wir vor der Fertigung.",
+  "Osobný odber je zadarmo — v Prievidzi na adrese 4from media, s.r.o., M. Hodžu 393/5, alebo vám nápis odovzdáme osobne kdekoľvek v Bratislave. Kuriérom DPD na adresu 73,80 € (60 € + DPH). Nápis, ktorý je na balík príliš veľký, posielame prepravou na dohodu — cenu potvrdíme pred výrobou.": {
+    en: "Personal collection is free — in Prievidza at 4from media, s.r.o., M. Hodžu 393/5, or we will hand the sign over in person anywhere in Bratislava. DPD courier to your address costs €73.80 (€60 + VAT). A sign too large for a parcel is shipped by arranged transport — we confirm the price before production.",
+    hu: "A személyes átvétel ingyenes — Prievidzán a 4from media, s.r.o., M. Hodžu 393/5 címen, vagy Pozsonyban bárhol személyesen átadjuk a feliratot. DPD futárral a megadott címre 73,80 € (60 € + ÁFA). A csomagnak túl nagy feliratot egyeztetett szállítással küldjük — az árat a gyártás előtt megerősítjük.",
+    de: "Die Abholung ist kostenlos — in Prievidza bei 4from media, s.r.o., M. Hodžu 393/5, oder wir übergeben Ihnen den Schriftzug persönlich überall in Bratislava. Per DPD-Kurier an Ihre Adresse 73,80 € (60 € + MwSt.). Ein Schriftzug, der für ein Paket zu groß ist, wird per vereinbartem Transport versendet — den Preis bestätigen wir vor der Fertigung.",
   },
   "Ponúkate osobné prevzatie?": {
     en: "Do you offer personal collection?",

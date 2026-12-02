@@ -111,30 +111,30 @@ export function fontById(id: string): FontOption | undefined {
 }
 
 // ── Unit prices (hárok "ceny", € per m² without VAT unless noted) ────────────
-// From e-shop_rozsvietto_cennik_nova_schema_nizsie_ceny.xlsx.
+// From e-shop_rozsvietto_cennik_nova_schema_uprava_cien_2.12.2026.xlsx.
 // Banded by the area of the whole sign: 0–3 m², 3,1–5 m², 5,1 m² and more.
 // The sheet derives most of them from three inputs and its discounts
-// (hliník 960 / 870 / 650 × 0,85; nesvetelné −30 %, plast −10 % oproti
-// hliníku, plexi UV −20 % / −30 % za množstvo); the results are written out
-// here so a quote can be checked against the sheet line by line. Svetelné
-// spredu and zozadu cost the same.
-const ALUROL_LIT: PriceTier[] = [     // 960 / 870 / 650 × 0,85
-  { maxM2: 3, perM2: 816 },
+// (hliník 960 / 870 × 0,85 / 650 × 0,85; nesvetelné −30 %, plast −10 %
+// oproti hliníku, plexi UV −20 % / −30 % za množstvo); the results are
+// written out here so a quote can be checked against the sheet line by line.
+// Svetelné spredu and zozadu cost the same.
+const ALUROL_LIT: PriceTier[] = [     // 960 / 870 × 0,85 / 650 × 0,85
+  { maxM2: 3, perM2: 960 },
   { maxM2: 5, perM2: 739.5 },
   { maxM2: Infinity, perM2: 552.5 },
 ];
 const ALUROL_PLAIN: PriceTier[] = [   // hliník svetelné × 0,7
-  { maxM2: 3, perM2: 571.2 },
+  { maxM2: 3, perM2: 672 },
   { maxM2: 5, perM2: 517.65 },
   { maxM2: Infinity, perM2: 386.75 },
 ];
 const PRINT_LIT: PriceTier[] = [      // hliník × 0,9
-  { maxM2: 3, perM2: 734.4 },
+  { maxM2: 3, perM2: 864 },
   { maxM2: 5, perM2: 665.55 },
   { maxM2: Infinity, perM2: 497.25 },
 ];
 const PRINT_PLAIN: PriceTier[] = [    // hliník nesvetelné × 0,9
-  { maxM2: 3, perM2: 514.08 },
+  { maxM2: 3, perM2: 604.8 },
   { maxM2: 5, perM2: 465.885 },
   { maxM2: Infinity, perM2: 348.075 },
 ];

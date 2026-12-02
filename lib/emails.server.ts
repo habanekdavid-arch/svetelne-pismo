@@ -90,6 +90,14 @@ function signsTable(orders: Order[]): string {
 function totals(group: OrderGroup): string {
   const installation = group.deliveryMethod === INSTALLATION_METHOD;
   const quote = quoteState(group);
+  const priced = !!group.installationRequest?.price;
+  if (installation && priced) {
+    return rows([
+      ["Nápisy", formatEur(group.itemsCents / 100)],
+      ["Inštalácia", formatEur(group.deliveryCents / 100)],
+      ["Spolu s DPH", `<span style="font-size:16px">${formatEur(group.totalCents / 100)}</span>`],
+    ]);
+  }
   const extra = installation
     ? quote === "requested" ? ["Montáž", "v cenovej ponuke"]
       : quote === "pending" || quote === "consult" ? ["Montáž", "dohodneme po zaplatení nápisu"]
@@ -125,6 +133,26 @@ function bankBlock(group: OrderGroup, orders: Order[]): string {
 function installationBlock(group: OrderGroup, forShop: boolean): string {
   const req = group.installationRequest;
   if (!req) return "";
+  if (req.price) {
+    const pr = req.price;
+    const eur = (c: number) => formatEur(c / 100);
+    return `<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:14px;padding:12px 16px;margin:10px 0 14px">
+    <div style="font-size:13px;font-weight:800;margin-bottom:4px">Inštalácia</div>
+    ${rows([
+      ["Miesto inštalácie", esc(formatAddress(req.address))],
+      ["Vzdialenosť z Prievidze", `${pr.km} km${pr.estimated ? " (odhad)" : ""}`],
+      ["Doprava", eur(pr.travelCents)],
+      ["Čas na ceste", eur(pr.timeCents)],
+      ["Montáž (3 technici × 6 h)", eur(pr.workCents)],
+      ["Plošina (1 deň)", req.platform ? eur(pr.platformCents) : null],
+      ["Elektrina", req.electricity ? "zákazník potvrdil, že prívod elektriny zabezpečí" : null],
+      ["Poznámka", req.note ? esc(req.note) : null],
+    ])}
+    <div style="font-size:13px;line-height:1.6;color:#57534e">${forShop
+      ? "Inštalácia je zaplatená spolu s objednávkou — dohodnite so zákazníkom termín montáže."
+      : "Inštalácia je súčasťou objednávky. Keď bude nápis hotový, ozveme sa vám a dohodneme termín montáže."}</div>
+  </div>`;
+  }
   return `<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:14px;padding:12px 16px;margin:10px 0 14px">
     <div style="font-size:13px;font-weight:800;margin-bottom:4px">Dopyt na cenu za inštaláciu</div>
     ${rows([
@@ -254,7 +282,9 @@ export function buildPaymentReceived(group: OrderGroup): BuiltMail {
       "Platbu sme prijali",
       p(`${n(group)} ďakujeme — platbu ${formatEur(group.totalCents / 100)} sme prijali a nápis ideme vyrábať.`) +
         p(installation
-          ? `${PRODUCTION_TIME} Čoskoro vás budeme kontaktovať a dohodneme montáž a realizáciu — termín, detaily a cenu montáže.`
+          ? group.installationRequest?.price
+            ? `${PRODUCTION_TIME} Keď bude nápis hotový, ozveme sa vám a dohodneme termín montáže.`
+            : `${PRODUCTION_TIME} Čoskoro vás budeme kontaktovať a dohodneme montáž a realizáciu — termín, detaily a cenu montáže.`
           : `${PRODUCTION_TIME} ${afterMadeText(group.deliveryMethod)}`) +
         button(orderUrl(group), "Zobraziť objednávku"),
     ),
@@ -446,7 +476,7 @@ export function buildShopNewOrder(group: OrderGroup, orders: Order[], previews?:
       ? `Nová objednávka s montážou ${orderNo(group)} — pripraviť cenovú ponuku`
       : quote
       ? `Nová objednávka s montážou ${orderNo(group)} — ${formatEur(group.totalCents / 100)}`
-      : `Nová objednávka ${orderNo(group)} — ${formatEur(group.totalCents / 100)}${group.installationRequest ? " + dopyt na inštaláciu" : ""}`,
+      : `Nová objednávka ${orderNo(group)} — ${formatEur(group.totalCents / 100)}${group.installationRequest ? group.installationRequest.price ? " + inštalácia" : " + dopyt na inštaláciu" : ""}`,
     html: layout(
       quote ? "Nová objednávka s montážou" : "Nová objednávka",
       customerRows(group) +

@@ -47,17 +47,13 @@ function num(raw: string | undefined, fallback: number): number {
 }
 
 // ── Prices ───────────────────────────────────────────────────────────────────
-// Final, VAT-inclusive prices. Collecting in person costs nothing; DPD is
-// 18,45 € (15 € + 23 % DPH). Overridable from the environment so a change in the
-// carrier's tariff does not need a code change.
+// Final, VAT-inclusive prices. Collecting in person costs nothing; the
+// courier is 60 € + 23 % DPH = 73,80 € (cenník 2. 12. 2026). Set here, not
+// from the environment: an old override left in the hosting settings would
+// quietly keep charging the previous tariff.
 export const DELIVERY_PRICES = {
-  dpd: numOrZero(process.env.NEXT_PUBLIC_DELIVERY_PRICE_DPD, 18.45),
+  dpd: 73.8,
 } as const;
-
-function numOrZero(raw: string | undefined, fallback: number): number {
-  const v = Number(raw);
-  return Number.isFinite(v) && v >= 0 ? v : fallback;
-}
 
 // ── How heavy and how big is the packed sign? ────────────────────────────────
 

@@ -1,3 +1,4 @@
+import type { InstallationPrice } from "@/lib/installation";
 import { getDb } from "@/lib/db";
 import type { Config } from "@/lib/types";
 import { INSTALLATION_METHOD, isPaymentMethod, type PaymentMethodId } from "@/lib/payment-methods";
@@ -222,6 +223,12 @@ export type DeliveryAddress = {
 export type InstallationRequest = {
   address: DeliveryAddress;
   note: string;
+  /** A lift ordered with the mounting (350 € / deň + DPH). */
+  platform?: boolean;
+  /** The customer confirmed the electricity is theirs to provide. */
+  electricity?: boolean;
+  /** The mounting as priced and paid with the order (lib/installation.ts); absent on older requests. */
+  price?: InstallationPrice;
 };
 
 export type OrderGroup = {
