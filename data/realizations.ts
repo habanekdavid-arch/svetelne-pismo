@@ -15,9 +15,9 @@ export type Realization = {
   // from the front vs. the same build used for a halo/back effect).
   lightModes?: ("front" | "back" | "edge")[];
   tags: string[];
-  // Priame URL z 4from.media CDN — bez lokálnych kópií.
-  // Ak chceš vlastné fotky, stiahni ich do /public/realizacie/ a zmeň na /realizacie/{id}.jpg
-  // (potom treba pridať unoptimized={false} v ShowcaseSection a odstrániť ?query z URL).
+  // Hlavná fotka realizácie z novej stránky 4from.media (jej og:image),
+  // uložená tu v /public/realizacie/ — nezávisí od cudzieho servera, ktorý
+  // pri prerobení stránky zmenil adresy všetkých obrázkov.
   image: string;
   url: string;
 };
@@ -36,7 +36,7 @@ export const realizations: Realization[] = [
     signType: ["illuminated"],
     materials: ["print3d", "plexi30"],
     tags: ["reštaurácia", "pismo", "exterier", "halo", "fast-food"],
-    image: "https://www.4from.media/sub/4from.media/images/blog/garo-burger-svetelna-reklama/garo_burger_0001_svetelna_reklama.jpg",
+    image: "/realizacie/garo-burger.webp",
     url: "https://www.4from.media/realizacie/garo-burger-svetelne-logo/",
   },
 
@@ -49,7 +49,7 @@ export const realizations: Realization[] = [
     signType: ["illuminated"],
     materials: ["plexi30"],
     tags: ["food", "logo", "interier", "front", "halo", "bistro"],
-    image: "https://www.4from.media/sub/4from.media/images/blog/chlebicek_svetelna-reklama/00_Chlebicek_svetelna_reklama_hlavna.jpg.avif?606546",
+    image: "/realizacie/chlebicek.webp",
     url: "https://www.4from.media/realizacie/chlebicek-svetelna-reklama/",
   },
 
@@ -62,7 +62,7 @@ export const realizations: Realization[] = [
     signType: ["illuminated"],
     materials: ["plexi30", "alurol-upper"],
     tags: ["logo", "interier", "halo", "combined", "potravinarstvo"],
-    image: "https://www.4from.media/sub/4from.media/images/blog/banovecka-mliekaren-interierove-svetelne-logo/Banovecka_mliekaren_interierove_svetelne_logo_1.jpeg.avif?912361",
+    image: "/realizacie/banovecka-mliekaren.webp",
     url: "https://www.4from.media/realizacie/banovecka-mliekaren-interierove-svetelne-logo/",
   },
 
@@ -75,7 +75,7 @@ export const realizations: Realization[] = [
     signType: ["illuminated"],
     materials: ["plexi30", "print3d"],
     tags: ["barber", "pismo", "exterier", "halo", "combined"],
-    image: "https://www.4from.media/sub/4from.media/images/blog/ak_barbers_svetelne_logo_a_neon_flex/AK_Barbers_sveteln%C3%A9_loga_a_neon_flex_text_na_stenu_(1).jpg.avif?606546",
+    image: "/realizacie/ak-barbers.webp",
     url: "https://www.4from.media/realizacie/ak-barbers-svetelna-reklama/",
   },
 
@@ -88,7 +88,7 @@ export const realizations: Realization[] = [
     signType: ["illuminated"],
     materials: ["print3d"],
     tags: ["logo", "interier", "wellness", "front", "3d-tlac"],
-    image: "https://www.4from.media/sub/4from.media/images/blog/neobalance-svetelne-logo/3D_podsvietene_logo_interier_(1).jpg.avif?606546",
+    image: "/realizacie/neobalance.webp",
     url: "https://www.4from.media/realizacie/neobalance-3d-podsvietene-logo/",
   },
 
@@ -101,7 +101,7 @@ export const realizations: Realization[] = [
     signType: ["illuminated"],
     materials: ["alurol-upper"],
     tags: ["logo", "verejne", "exterier", "halo"],
-    image: "https://www.4from.media/sub/4from.media/images/blog/mestska_policia_trencin_svetelne_logo/Mestk%C3%A1_Policia_Tren%C4%8D%C3%ADn_sveteln%C3%A9_logo_(1).jpg.avif?606546",
+    image: "/realizacie/mestska-policia.webp",
     url: "https://www.4from.media/realizacie/mestska-policia-trencin-svetelne-logo/",
   },
 
@@ -114,7 +114,7 @@ export const realizations: Realization[] = [
     signType: ["illuminated"],
     materials: ["alurol-upper", "plexi30"],
     tags: ["logo", "exterier", "halo", "combined"],
-    image: "https://www.4from.media/sub/4from.media/images/blog/milsy_svetelna_reklama/02_milsy_svetelna_reklama_3D_pismo.jpg.avif?606546",
+    image: "/realizacie/milsy-svetelna-reklama.webp",
     url: "https://www.4from.media/realizacie/milsy-a-s-svetelna-reklama/",
   },
 
@@ -129,7 +129,7 @@ export const realizations: Realization[] = [
     signType: ["plain", "illuminated"],
     materials: ["plexi30"],
     tags: ["fashion", "plexi", "pismo", "interier", "premium"],
-    image: "https://www.4from.media/sub/4from.media/images/blog/gentleman/gentleman_2.jpg.avif?606546",
+    image: "/realizacie/gentleman.webp",
     url: "https://www.4from.media/realizacie/gentleman-3d-plexi-pismo/",
   },
 
@@ -142,7 +142,7 @@ export const realizations: Realization[] = [
     signType: ["plain"],
     materials: ["plexi-uv", "alurol-upper"],
     tags: ["medicinska", "navigacia", "interier", "plain", "pismo"],
-    image: "https://www.4from.media/sub/4from.media/images/blog/medicentrum_navigacny-system/01_farmena_medicentrum_navigacny_system.jpg.avif?606546",
+    image: "/realizacie/medicentrum-navig.webp",
     url: "https://www.4from.media/realizacie/medicentrum-navigacny-system/",
   },
 
@@ -155,7 +155,7 @@ export const realizations: Realization[] = [
     signType: ["plain"],
     materials: ["print3d"],
     tags: ["logo", "kiosk", "plain", "3d-tlac", "gastro"],
-    image: "https://www.4from.media/sub/4from.media/images/blog/matchiaren-3d-logo-kiosk/3D_loga_3D_tlac_matchiaren_kiosk.jpg.avif?606546",
+    image: "/realizacie/matchiaren-kiosk.webp",
     url: "https://www.4from.media/realizacie/matchiaren-3d-tlac-loga-na-kiosk/",
   },
 
@@ -168,7 +168,7 @@ export const realizations: Realization[] = [
     signType: ["plain"],
     materials: ["plexi-uv", "print3d"],
     tags: ["auto", "store-dizajn", "plain", "pismo", "interier"],
-    image: "https://www.4from.media/sub/4from.media/images/blog/tauros_brand-predajne/01_4frommedia_tauros_brand_predajne.jpg.avif?606546",
+    image: "/realizacie/tauros-tech.webp",
     url: "https://www.4from.media/realizacie/tauros-tech-brand-predajne/",
   },
 
@@ -181,7 +181,7 @@ export const realizations: Realization[] = [
     signType: ["plain"],
     materials: ["plexi-uv"],
     tags: ["store", "exterier", "plain", "gastro"],
-    image: "https://www.4from.media/sub/4from.media/images/blog/zmrzlina-skalka/Polep_zmrzlina_Skalka_1.jpg.avif?892598",
+    image: "/realizacie/zmrzlina-skalka.webp",
     url: "https://www.4from.media/realizacie/zmrzlina-skalka/",
   },
 

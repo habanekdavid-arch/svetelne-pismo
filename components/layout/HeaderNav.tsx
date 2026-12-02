@@ -60,7 +60,7 @@ export default function HeaderNav() {
   const links = [
     { href: "/#konfigurator", label: t("Konfigurátor") },
     { href: "/#materialy", label: t("Materiály") },
-    { href: "/#konfigurator", label: t("Ceny") },
+    { href: "/#ceny", label: t("Ceny") },
     { href: "/#faq", label: t("FAQ") },
     { href: "/blog", label: t("Blog") },
   ];
