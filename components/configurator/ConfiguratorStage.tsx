@@ -51,6 +51,7 @@ import { usePriceAccess, PRICE_PLACEHOLDER } from "@/lib/price-access";
 import { registerSnapshotter, capturePreview } from "@/lib/sign-preview";
 import VerifyCodeForm from "@/components/auth/VerifyCodeForm";
 import LogoConsultationForm from "@/components/configurator/LogoConsultationForm";
+import { clearStoredLogo, loadStoredLogo, saveStoredLogo, updateStoredLogo, type StoredVersion } from "@/lib/logo-store";
 import {
   LOGO_ACCEPT,
   LOGO_HINT,
@@ -227,6 +228,9 @@ function Configurator() {
   // box; and whether the face carries the logo's own artwork (a UV print) or
   // one colour from step 5.
   const [logoShape, setLogoShape] = useState<LogoShape>("cut");
+  // Set once something else is on screen, so a stored logo (below) arriving
+  // late does not replace it.
+  const skipLogoRestore = useRef(false);
   const [facePrint, setFacePrint] = useState(true);
   // A file being dragged over step 1.
   const [logoDrag, setLogoDrag] = useState(false);
@@ -364,6 +368,8 @@ function Configurator() {
     // A sign saved under the old price list is moved onto the new one.
     setConfig(normalizeConfig(pendingConfig.config));
     // A cart line is always a text — back from a logo to it.
+    skipLogoRestore.current = true;
+    void clearStoredLogo();
     setLogo((prev) => {
       releaseLogo(prev);
       return null;
@@ -378,6 +384,52 @@ function Configurator() {
     }
   }, [pendingConfig, consumePending]);
   /* eslint-enable react-hooks/set-state-in-effect */
+
+  // ── The logo survives a refresh ───────────────────────────────────────────
+  // It is kept in the browser (lib/logo-store.ts) with how it is made and the
+  // sign's settings, and picked up again when the page opens. Anything that
+  // puts something else on screen first — a new logo, a sign from the cart —
+  // wins over the stored one.
+  useEffect(() => {
+    let cancelled = false;
+    void loadStoredLogo().then((rec) => {
+      if (cancelled || !rec || skipLogoRestore.current) return;
+      const file = new File([rec.file], rec.fileName, { type: rec.fileType || rec.file.type });
+      const version = (v: StoredVersion): LogoVersion | null =>
+        v ? { outline: v.outline, faceUrl: v.face ? URL.createObjectURL(v.face) : null } : null;
+      const restored: LogoAsset = {
+        file,
+        url: URL.createObjectURL(rec.rendered ?? rec.file),
+        cut: version(rec.cut),
+        box: version(rec.box),
+      };
+      if (!restored.cut && !restored.box) return;
+      setLogo((prev) => {
+        releaseLogo(prev);
+        return restored;
+      });
+      const shape = rec.shape === "box" && restored.box ? "box" : "cut";
+      setLogoShape(shape);
+      setFacePrint(rec.facePrint !== false);
+      if (shape === "box") setManualMode("night");
+      if (rec.config) {
+        setConfig(normalizeConfig(rec.config));
+        setTouched(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Every change to the logo's sign is written back, a moment after it settles.
+  useEffect(() => {
+    if (!logo) return;
+    const timer = window.setTimeout(() => {
+      void updateStoredLogo({ shape: logoShape, facePrint, config });
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [logo, logoShape, facePrint, config]);
 
   // Every change has to land on a combination the price list actually makes:
   // the variant decides the builds, and the build decides the fonts, heights
@@ -499,6 +551,20 @@ function Configurator() {
       });
       setLogoShape(traced.box ? "box" : "cut");
       setFacePrint(true);
+      // Kept in the browser, so a refresh does not lose it (lib/logo-store.ts).
+      const keep = (v: typeof traced.cut): StoredVersion => (v ? { outline: v.outline, face: v.face } : null);
+      skipLogoRestore.current = true;
+      void saveStoredLogo({
+        file,
+        fileName: file.name,
+        fileType: file.type,
+        rendered: traced.rendered,
+        cut: keep(traced.cut),
+        box: keep(traced.box),
+        shape: traced.box ? "box" : "cut",
+        facePrint: true,
+        config: null,
+      });
       // A sign being edited from the cart stays as it was; the logo is a new one.
       if (editingId) cancelEdit();
       setConsultOpen(false);
@@ -553,6 +619,7 @@ function Configurator() {
     if (editingId) cancelEdit();
     const draft = cartItems.find((i) => i.draft);
     if (draft) removeFromCart(draft.id);
+    void clearStoredLogo();
     setLogo((prev) => {
       releaseLogo(prev);
       return null;
@@ -576,6 +643,7 @@ function Configurator() {
   }
 
   function clearLogo() {
+    void clearStoredLogo();
     setLogo((prev) => {
       releaseLogo(prev);
       return null;
