@@ -80,6 +80,14 @@ export type LogoVersion = {
    * projecting sign) is bigger than the logo, and its picture with it.
    */
   faceBox?: LogoBox;
+  /**
+   * The panel made to fit the logo either way round — its outline together
+   * with its own mirror image, about the logo's centre. A double-sided
+   * projecting sign shows the logo the right way round on both faces, and
+   * from behind its shape is mirrored, so only a panel symmetric like this
+   * takes the artwork on both. Plate only.
+   */
+  outlineBoth?: LogoOutline;
 };
 
 /**

@@ -606,7 +606,7 @@ type SolidLetterMeshProps = {
   faceMap?: THREE.Texture | null;
   /**
    * The back is a face too — a double-sided projecting sign, printed and lit
-   * both ways. From behind the print is a mirror image, like the panel's shape.
+   * both ways. The print is turned there, so it reads right from behind.
    */
   doubleFace?: boolean;
 };
@@ -635,12 +635,28 @@ function SolidLetterMesh({ geometry, materials, faceMap, doubleFace }: SolidLett
   }, [front, faceMap]);
   useEffect(() => () => printed?.dispose(), [printed]);
 
-  // The back face of a double-sided sign carries the same print, seen from
-  // behind — a mirror image. That is how a projecting sign is made: the panel
-  // follows the logo, so from the other side its shape is mirrored too, and
-  // only the mirrored print fits it. The back cap has the same UVs as the
-  // front, so the face material itself, seen from behind, is that mirror.
-  const backFace = doubleFace ? printed : null;
+  // The back face of a double-sided sign: the same print, turned so it reads
+  // the right way round from behind too. The back cap carries the front's
+  // UVs, seen from the other side, so its picture is flipped left to right
+  // about the face picture's centre — the logo's centre, which is also the
+  // centre of a panel made for both sides (lib/logo.ts outlineBoth).
+  const backFace = useMemo(() => {
+    if (!doubleFace) return null;
+    if (!printed || !faceMap) return null;
+    const map = faceMap.clone();
+    map.repeat.x = -faceMap.repeat.x;
+    map.offset.x = 1 - faceMap.offset.x;
+    map.needsUpdate = true;
+    const m = printed.clone();
+    m.map = map;
+    if (m.emissiveMap) m.emissiveMap = map;
+    m.needsUpdate = true;
+    return m;
+  }, [doubleFace, printed, faceMap]);
+  useEffect(() => () => {
+    backFace?.map?.dispose();
+    backFace?.dispose();
+  }, [backFace]);
 
   const list = useMemo(() => {
     const arr: THREE.MeshPhysicalMaterial[] = [];

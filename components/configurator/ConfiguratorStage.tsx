@@ -153,21 +153,24 @@ function releaseLogo(logo: LogoAsset | null): void {
  * circle or a rectangle round it — reframed so the ordered height is the
  * height of the whole sign, with the face picture's box to match.
  */
-function bladeOutline(logo: LogoAsset, form: BladeForm): LogoVersion | null {
+function bladeOutline(logo: LogoAsset, form: BladeForm, sides: BladeSides): LogoVersion | null {
   const plate = logo.plate;
   if (!plate) return null;
   const a = logo.cut?.outline.aspect ?? plate.outline.aspect;
   const base: LogoOutline =
     form === "circle" ? circleOutline(a / 2, 0.5, plateCircleRadius(a))
     : form === "rect" ? roundedRectOutline({ x0: -PLATE_MARGIN, y0: -PLATE_MARGIN, x1: a + PLATE_MARGIN, y1: 1 + PLATE_MARGIN }, PLATE_MARGIN * 0.8)
+    // Double-sided, the panel has to take the logo the right way round on
+    // both faces — the logo's shape and its mirror image together.
+    : sides === 2 && plate.outlineBoth ? plate.outlineBoth
     : plate.outline;
   const framed = reframe(base, outlineBounds(base), plate.faceBox ? [plate.faceBox] : []);
   return { outline: framed.outline, faceUrl: plate.faceUrl, faceBox: framed.boxes[0] };
 }
 
 /** The width ÷ height of that panel — the light box limits are read off it. */
-function bladeAspect(logo: LogoAsset, form: BladeForm): number | null {
-  return bladeOutline(logo, form)?.outline.aspect ?? null;
+function bladeAspect(logo: LogoAsset, form: BladeForm, sides: BladeSides): number | null {
+  return bladeOutline(logo, form, sides)?.outline.aspect ?? null;
 }
 
 /** The colours LED neon flex comes in. */
@@ -316,7 +319,7 @@ function Configurator() {
   // own shape, or a circle or a rectangle round the logo — reframed so the
   // ordered height is the height of the whole sign. A neon is the same panel
   // in clear acrylic, its tube along the logo's own lines.
-  const bladeVersion = useMemo(() => (logo ? bladeOutline(logo, bladeForm) : null), [logo, bladeForm]);
+  const bladeVersion = useMemo(() => (logo ? bladeOutline(logo, bladeForm, bladeSides) : null), [logo, bladeForm, bladeSides]);
   const neonVersion = useMemo<{ plate: LogoOutline; lines: LogoOutline } | null>(() => {
     const plate = logo?.plate;
     const cut = logo?.cut;
@@ -570,7 +573,7 @@ function Configurator() {
       const { traceLogo } = await import("@/lib/logo-trace");
       const traced = await traceLogo(file);
       const version = (v: typeof traced.cut): LogoVersion | null =>
-        v ? { outline: v.outline, faceUrl: v.face ? URL.createObjectURL(v.face) : null, faceBox: v.faceBox } : null;
+        v ? { outline: v.outline, faceUrl: v.face ? URL.createObjectURL(v.face) : null, faceBox: v.faceBox, outlineBoth: v.outlineBoth } : null;
       setLogo((prev) => {
         releaseLogo(prev);
         // A PDF has no picture an <img> can show — its drawn page stands in.
@@ -664,7 +667,7 @@ function Configurator() {
       // A projecting sign is a lit light box: shown lit, at night.
       setManualMode("night");
       setFacePrint(true);
-      const aspect = bladeAspect(logo, bladeForm);
+      const aspect = bladeAspect(logo, bladeForm, bladeSides);
       patch(reconcile(variantFields("front"), true, aspect));
     } else if (id === "neon") {
       setManualMode("night");
@@ -677,7 +680,12 @@ function Configurator() {
 
   function chooseBladeForm(form: BladeForm) {
     setBladeForm(form);
-    if (logo) patch(reconcile({}, true, bladeAspect(logo, form)));
+    if (logo) patch(reconcile({}, true, bladeAspect(logo, form, bladeSides)));
+  }
+
+  function chooseBladeSides(sides: BladeSides) {
+    setBladeSides(sides);
+    if (logo) patch(reconcile({}, true, bladeAspect(logo, bladeForm, sides)));
   }
 
   function clearLogo() {
@@ -1111,7 +1119,7 @@ function Configurator() {
                     <ChipRow
                       label={t("Strany")}
                       value={String(bladeSides)}
-                      onChange={(v) => setBladeSides(v === "1" ? 1 : 2)}
+                      onChange={(v) => chooseBladeSides(v === "1" ? 1 : 2)}
                       options={[
                         ["2", t("Obojstranná")],
                         ["1", t("Jednostranná")],

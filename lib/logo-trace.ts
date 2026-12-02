@@ -69,6 +69,8 @@ export type TracedVersion = {
   face: Blob | null;
   /** The box the face picture covers, when it is not the outline's own. */
   faceBox?: LogoBox;
+  /** The plate together with its mirror image — see LogoVersion.outlineBoth. */
+  outlineBoth?: LogoOutline;
 };
 
 /**
@@ -378,42 +380,17 @@ function closeHoles(solid: Uint8Array, pw: number, ph: number): Uint8Array {
  * fits in (lib/logo.ts plateFaceBox) — so a round or a rectangular panel can
  * be printed from the same picture.
  */
-async function tracePlate(
-  file: File,
-  img: Picture,
-  mask: Uint8Array,
-  w: number,
-  h: number,
-  ink: { minX: number; minY: number; maxX: number; maxY: number },
-  background: Background,
+/** One panel mask traced into an outline in the cut logo's units. */
+async function tracePanel(
+  solid: Uint8Array,
+  pw: number,
+  ph: number,
+  P: number,
+  ch: number,
+  cw: number,
+  m: number,
   tracer: Tracer,
-  aspect: number,
-): Promise<TracedVersion> {
-  const cw = ink.maxX - ink.minX + 1;
-  const ch = ink.maxY - ink.minY + 1;
-  const m = Math.max(3, Math.round(PLATE_MARGIN * ch));
-  // Pieces closer than this are bridged into one panel — the lines of a
-  // wordmark, an icon beside its name — and then the panel is pulled back in
-  // to `m` round the logo (a morphological closing).
-  const R = Math.max(m, Math.round(PLATE_BRIDGE * ch));
-  const P = R + PAD + 1;
-  const pw = cw + P * 2;
-  const ph = ch + P * 2;
-
-  const seed = new Uint8Array(pw * ph);
-  for (let y = 0; y < ch; y++) {
-    for (let x = 0; x < cw; x++) {
-      if (mask[(y + ink.minY) * w + (x + ink.minX)]) seed[(y + P) * pw + (x + P)] = 1;
-    }
-  }
-  // Grown by R, holes closed…
-  const grown = closeHoles(threshold(chamfer(seed, pw, ph), R), pw, ph);
-  // …then shrunk back to m: what lies deeper than R − m inside it.
-  const outsideSeed = new Uint8Array(pw * ph);
-  for (let p = 0; p < pw * ph; p++) outsideSeed[p] = grown[p] ? 0 : 1;
-  const inward = chamfer(outsideSeed, pw, ph);
-  const solid = new Uint8Array(pw * ph);
-  for (let p = 0; p < pw * ph; p++) solid[p] = grown[p] && inward[p] > R - m ? 1 : 0;
+): Promise<LogoOutline> {
   const outside = new Uint8Array(pw * ph);
   for (let p = 0; p < pw * ph; p++) outside[p] = solid[p] ? 0 : 1;
 
@@ -452,7 +429,7 @@ async function tracePlate(
   }
   if (parts.length === 0 || parts.length > MAX_PARTS) throw new LogoTraceError("plate");
 
-  const outline: LogoOutline = {
+  return {
     parts,
     aspect: (cw + 2 * m) / ch,
     inkRatio: 1,
@@ -460,10 +437,60 @@ async function tracePlate(
     maxPartW,
     maxPartH,
   };
+}
+
+async function tracePlate(
+  file: File,
+  img: Picture,
+  mask: Uint8Array,
+  w: number,
+  h: number,
+  ink: { minX: number; minY: number; maxX: number; maxY: number },
+  background: Background,
+  tracer: Tracer,
+  aspect: number,
+): Promise<TracedVersion> {
+  const cw = ink.maxX - ink.minX + 1;
+  const ch = ink.maxY - ink.minY + 1;
+  const m = Math.max(3, Math.round(PLATE_MARGIN * ch));
+  // Pieces closer than this are bridged into one panel — the lines of a
+  // wordmark, an icon beside its name — and then the panel is pulled back in
+  // to `m` round the logo (a morphological closing).
+  const R = Math.max(m, Math.round(PLATE_BRIDGE * ch));
+  const P = R + PAD + 1;
+  const pw = cw + P * 2;
+  const ph = ch + P * 2;
+
+  const seed = new Uint8Array(pw * ph);
+  for (let y = 0; y < ch; y++) {
+    for (let x = 0; x < cw; x++) {
+      if (mask[(y + ink.minY) * w + (x + ink.minX)]) seed[(y + P) * pw + (x + P)] = 1;
+    }
+  }
+  // Grown by R, holes closed…
+  const grown = closeHoles(threshold(chamfer(seed, pw, ph), R), pw, ph);
+  // …then shrunk back to m: what lies deeper than R − m inside it.
+  const outsideSeed = new Uint8Array(pw * ph);
+  for (let p = 0; p < pw * ph; p++) outsideSeed[p] = grown[p] ? 0 : 1;
+  const inward = chamfer(outsideSeed, pw, ph);
+  const solid = new Uint8Array(pw * ph);
+  for (let p = 0; p < pw * ph; p++) solid[p] = grown[p] && inward[p] > R - m ? 1 : 0;
+  // The same panel, made to fit the logo the right way round from either
+  // side: it and its mirror image about the logo's centre — the padding is
+  // the same both sides, so that centre is the grid's.
+  const both = new Uint8Array(pw * ph);
+  for (let y = 0; y < ph; y++) {
+    for (let x = 0; x < pw; x++) {
+      const p = y * pw + x;
+      both[p] = solid[p] || solid[y * pw + (pw - 1 - x)] ? 1 : 0;
+    }
+  }
+  const outline = await tracePanel(solid, pw, ph, P, ch, cw, m, tracer);
+  const outlineBoth = await tracePanel(both, pw, ph, P, ch, cw, m, tracer).catch(() => undefined);
   const faceBox = plateFaceBox(aspect);
   const face = await plateFace(file, img, { x0: ink.minX / w, y0: ink.minY / h, x1: (ink.maxX + 1) / w, y1: (ink.maxY + 1) / h }, background, aspect, faceBox)
     .catch(() => null);
-  return { outline, face, faceBox };
+  return { outline, face, faceBox, outlineBoth };
 }
 
 /**
