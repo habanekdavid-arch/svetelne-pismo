@@ -60,3 +60,8 @@ export function formatEur(value: number): string {
     maximumFractionDigits: digits,
   }).format(value);
 }
+
+/** The net part of a gross price, formatted — "250,41 €" for 308 €. Rounded to cents. */
+export function formatNetOf(gross: number): string {
+  return formatEur(Math.round(netFromGross(gross) * 100) / 100);
+}

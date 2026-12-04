@@ -6,6 +6,7 @@ import { getOrderGroup, groupOrderNumber, listOrdersForGroup, payDeadline, payWi
 import { formatDate } from "@/lib/dates";
 import { signLabel } from "@/lib/sign-text";
 import { materialById } from "@/lib/options";
+import VatPrice from "@/components/ui/VatPrice";
 import { formatEur } from "@/lib/vat";
 import { bankAccount, variableSymbol } from "@/lib/bank";
 import { stripeConfigured } from "@/lib/stripe";
@@ -84,14 +85,14 @@ export default async function UnfinishedOrderPage({ params }: { params: Promise<
                   </span>
                 </span>
                 <span className="shrink-0 font-bold" style={{ color: "var(--color-foreground)" }}>
-                  {formatEur((o.priceCents ?? o.price * 100) / 100)}
+                  <VatPrice gross={(o.priceCents ?? o.price * 100) / 100} />
                 </span>
               </li>
             ))}
           </ul>
           <div className="mt-3 flex justify-between border-t pt-3 text-base font-extrabold" style={{ borderColor: "var(--color-border)", color: "var(--color-foreground)" }}>
             <span>{t("Spolu s DPH")}</span>
-            <span>{formatEur(group.totalCents / 100)}</span>
+            <span><VatPrice gross={group.totalCents / 100} /></span>
           </div>
         </section>
 

@@ -3,8 +3,8 @@ import EyebrowPill from "@/components/ui/EyebrowPill";
 import { LIGHT_BOX_LIT, LIGHT_BOX_PLAIN, MATERIALS } from "@/lib/options";
 import { MIN_PRICE_GROSS, MIN_PRICE_NET } from "@/lib/pricing";
 import { DELIVERY_PRICES } from "@/lib/shipping";
-import { CREW, HOURLY_RATE, INSTALL_HOURS, PLATFORM_PER_DAY } from "@/lib/installation";
-import { netToGross, formatEur } from "@/lib/vat";
+import { CREW, HOURLY_RATE, INSTALL_HOURS, PLATFORM_PER_DAY, TRANSPORT_CAP_NET } from "@/lib/installation";
+import { netToGross, netFromGross, formatEur } from "@/lib/vat";
 import { getT } from "@/lib/i18n/server";
 import type { PriceTier } from "@/lib/types";
 
@@ -16,18 +16,23 @@ import type { PriceTier } from "@/lib/types";
 
 const BANDS = ["do 3 m²", "3 – 5 m²", "nad 5 m²"] as const;
 
-const gross = (net: number) => formatEur(Math.round(netToGross(net)));
+type Money = { gross: string; net: string };
 
-function tiers(list: PriceTier[] | undefined): string[] | null {
+const money = (net: number): Money => ({
+  gross: formatEur(Math.round(netToGross(net))),
+  net: formatEur(Math.round(net * 100) / 100),
+});
+
+function tiers(list: PriceTier[] | undefined): Money[] | null {
   if (!list || list.length === 0) return null;
-  return BANDS.map((_, i) => gross(list[Math.min(i, list.length - 1)].perM2));
+  return BANDS.map((_, i) => money(list[Math.min(i, list.length - 1)].perM2));
 }
 
 type Card = {
   name: string;
   tagline: string;
-  lit: string[] | null;
-  plain: string[] | null;
+  lit: Money[] | null;
+  plain: Money[] | null;
   note?: string;
 };
 
@@ -40,8 +45,9 @@ export default async function PricingSection() {
     lit: m.volumePricePerCm3 ? null : tiers(m.litPrice),
     plain: m.volumePricePerCm3 ? null : tiers(m.plainPrice),
     note: m.volumePricePerCm3
-      ? t("{price} € za cm³ vytlačeného materiálu", {
+      ? t("{price} € za cm³ vytlačeného materiálu s DPH ({net} € bez DPH)", {
           price: netToGross(m.volumePricePerCm3).toLocaleString("sk-SK", { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+          net: m.volumePricePerCm3.toLocaleString("sk-SK", { minimumFractionDigits: 2, maximumFractionDigits: 3 }),
         })
       : undefined,
   }));
@@ -52,15 +58,22 @@ export default async function PricingSection() {
     plain: tiers(LIGHT_BOX_PLAIN),
   });
 
-  const extras: Array<[string, string, string]> = [
-    [t("Osobný odber"), t("Prievidza alebo Bratislava"), t("zadarmo")],
-    [t("Kuriér DPD"), t("na vašu adresu"), formatEur(DELIVERY_PRICES.dpd)],
+  const netOf = (n: number) => t("{price} bez DPH", { price: formatEur(Math.round(n * 100) / 100) });
+  const extras: Array<[string, string, string, string | null]> = [
+    [t("Osobný odber"), t("Prievidza alebo Bratislava"), t("zadarmo"), null],
+    [t("Kuriér DPD"), t("na vašu adresu"), formatEur(DELIVERY_PRICES.dpd), netOf(netFromGross(DELIVERY_PRICES.dpd))],
     [
       t("Inštalácia"),
-      t("montáž + doprava podľa vzdialenosti z Prievidze — presnú sumu vypočíta košík podľa adresy"),
+      t("montáž + doprava podľa vzdialenosti z Prievidze (doprava najviac {cap} € bez DPH) — presnú sumu vypočíta košík podľa adresy", { cap: TRANSPORT_CAP_NET }),
       t("od {price}", { price: formatEur(netToGross(CREW * INSTALL_HOURS * HOURLY_RATE)) }),
+      t("od {price}", { price: netOf(CREW * INSTALL_HOURS * HOURLY_RATE) }),
     ],
-    [t("Plošina"), t("ak bude reklama vo výške"), t("{price} / deň", { price: formatEur(netToGross(PLATFORM_PER_DAY)) })],
+    [
+      t("Plošina"),
+      t("ak bude reklama vo výške"),
+      t("{price} / deň", { price: formatEur(netToGross(PLATFORM_PER_DAY)) }),
+      netOf(PLATFORM_PER_DAY),
+    ],
   ];
 
   return (
@@ -82,7 +95,7 @@ export default async function PricingSection() {
         {/* Three facts */}
         <div className="mx-auto mb-10 flex max-w-3xl flex-wrap justify-center gap-2">
           {[
-            t("Ceny za m² vrátane DPH"),
+            t("Ceny za m² s DPH aj bez DPH"),
             t("Svetelné spredu aj zozadu za rovnakú cenu"),
             t("Najmenej {net} bez DPH ({price} s DPH) za nápis", { net: formatEur(MIN_PRICE_NET), price: formatEur(MIN_PRICE_GROSS) }),
           ].map((f) => (
@@ -132,7 +145,8 @@ export default async function PricingSection() {
                           {BANDS.map((b, i) => (
                             <div key={b} className="rounded-lg px-2 py-1.5 text-center" style={{ background: "var(--color-surface)" }}>
                               <div className="text-[10px]" style={{ color: "var(--color-muted)" }}>{t(b)}</div>
-                              <div className="text-[14px] font-extrabold tabular-nums" style={{ color: "var(--color-foreground)" }}>{v[i]}</div>
+                              <div className="text-[14px] font-extrabold tabular-nums" style={{ color: "var(--color-foreground)" }}>{v[i].gross}</div>
+                              <div className="text-[10px] tabular-nums" style={{ color: "var(--color-muted)" }}>{t("{price} bez DPH", { price: v[i].net })}</div>
                             </div>
                           ))}
                         </div>
@@ -155,7 +169,7 @@ export default async function PricingSection() {
             {t("Doprava a montáž")}
           </p>
           <div>
-            {extras.map(([name, sub, price], i) => (
+            {extras.map(([name, sub, price, net], i) => (
               <div
                 key={name}
                 className="flex items-center justify-between gap-4 px-5 py-3"
@@ -165,7 +179,10 @@ export default async function PricingSection() {
                   <p className="text-sm font-bold" style={{ color: "var(--color-foreground)" }}>{name}</p>
                   <p className="text-[12px] leading-5" style={{ color: "var(--color-muted)" }}>{sub}</p>
                 </div>
-                <p className="shrink-0 text-sm font-extrabold tabular-nums" style={{ color: "var(--color-foreground)" }}>{price}</p>
+                <div className="shrink-0 text-right">
+                  <p className="text-sm font-extrabold tabular-nums" style={{ color: "var(--color-foreground)" }}>{price}</p>
+                  {net && <p className="text-[11px] tabular-nums" style={{ color: "var(--color-muted)" }}>{net}</p>}
+                </div>
               </div>
             ))}
           </div>

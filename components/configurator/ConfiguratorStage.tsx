@@ -14,7 +14,7 @@ import { useSharedConfig } from "@/lib/config-context";
 import { useCart } from "@/lib/cart-context";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { calculatePrice, priceBreakdown, isMinimumPrice, MIN_PRICE_GROSS, MIN_PRICE_NET } from "@/lib/pricing";
-import { formatEur, netFromGross, VAT_RATE, formatAmount } from "@/lib/vat";
+import { formatEur, formatNetOf, netFromGross, VAT_RATE, formatAmount } from "@/lib/vat";
 import {
   CATALOGUE_FONTS,
   MATERIAL_GROUPS,
@@ -1364,7 +1364,7 @@ function Configurator() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="text-sm font-semibold" style={{ color: "var(--color-muted)" }}>
-                {logo ? t("Orientačná cena s DPH") : t("Cena s DPH")}
+                {t("Cena s DPH")}
               </div>
               {signedIn ? (
                 <>
@@ -1373,6 +1373,9 @@ function Configurator() {
                     style={{ color: "var(--color-foreground)" }}
                   >
                     {formatEur(price)}
+                  </div>
+                  <div className="text-sm font-semibold" style={{ color: "var(--color-muted)" }}>
+                    {t("{price} bez DPH", { price: formatNetOf(price) })}
                   </div>
                   <div className="mt-1 text-xs" style={{ color: "var(--color-muted-light)" }}>
                     {atMinimum

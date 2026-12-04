@@ -16,6 +16,7 @@ import {
 import { materialById } from "@/lib/options";
 import { signLabel } from "@/lib/sign-text";
 import PreviewImage from "@/components/orders/PreviewImage";
+import VatPrice from "@/components/ui/VatPrice";
 import { formatEur } from "@/lib/vat";
 import AccountShell from "@/components/account/AccountShell";
 import { AccountSection } from "@/components/account/AccountSection";
@@ -155,7 +156,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
                   </p>
                 </div>
                 <span className="shrink-0 text-sm font-black" style={{ color: "var(--color-foreground)" }}>
-                  {formatEur((order.priceCents ?? order.price * 100) / 100)}
+                  <VatPrice gross={(order.priceCents ?? order.price * 100) / 100} />
                 </span>
               </div>
             </li>
@@ -198,7 +199,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
               {quote === "requested" || quote === "pending" || quote === "consult" ? t("Za nápisy, s DPH") : t("Spolu s DPH")}
             </dt>
             <dd className="text-2xl font-black" style={{ color: "var(--color-foreground)" }}>
-              {formatEur(group.totalCents / 100)}
+              <VatPrice gross={group.totalCents / 100} />
             </dd>
           </div>
         </dl>

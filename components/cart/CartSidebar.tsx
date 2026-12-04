@@ -5,7 +5,7 @@ import { signLabel } from "@/lib/sign-text";
 import Link from "next/link";
 import { useCart, describeConfig } from "@/lib/cart-context";
 import { MATERIALS, fontOptions, faceColorOf } from "@/lib/options";
-import { formatEur } from "@/lib/vat";
+import VatPrice from "@/components/ui/VatPrice";
 import { usePriceAccess, PRICE_PLACEHOLDER } from "@/lib/price-access";
 import CheckoutPanel, { type PlacedNotice } from "@/components/cart/CheckoutPanel";
 import { useT } from "@/lib/i18n/client";
@@ -294,7 +294,7 @@ export default function CartSidebar() {
 /** A price, or — before sign-in and a confirmed e-mail — a blurred stand-in. */
 function Price({ show, value }: { show: boolean; value: number }) {
   const t = useT();
-  if (show) return <>{formatEur(value)}</>;
+  if (show) return <VatPrice gross={value} />;
   return (
     <span aria-label={t("Cena po prihlásení")} className="inline-block select-none blur-[5px]">
       {PRICE_PLACEHOLDER}
