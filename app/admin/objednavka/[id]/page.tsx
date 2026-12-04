@@ -24,7 +24,7 @@ import {
   colorLabel,
   variantLabel,
 } from "@/lib/options";
-import { formatEur } from "@/lib/vat";
+import { formatEur, formatNetOf } from "@/lib/vat";
 import { signLabel } from "@/lib/sign-text";
 import StatusBadge from "@/components/orders/StatusBadge";
 import AdminOrderActions from "@/components/admin/AdminOrderActions";
@@ -71,9 +71,19 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
       <div className="mx-auto max-w-6xl">
         <AdminNav active="orders" />
 
-        <Link href="/admin" className="text-sm font-semibold underline underline-offset-4" style={{ color: "var(--color-muted)" }}>
-          ← Späť na objednávky
-        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link href="/admin" className="text-sm font-semibold underline underline-offset-4" style={{ color: "var(--color-muted)" }}>
+            ← Späť na objednávky
+          </Link>
+          {/* Everything for the workshop in one ZIP — summary, previews, logo files. */}
+          <a
+            href={`/api/admin/order-files/${order.id}`}
+            className="rounded-full px-5 py-2.5 text-sm font-extrabold"
+            style={{ background: "var(--accent)", color: "var(--accent-foreground)" }}
+          >
+            Stiahnuť všetky podklady (ZIP)
+          </a>
+        </div>
 
         {/* Header — number, state, price, date, and what to do next */}
         <div
@@ -106,6 +116,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
             <p className="text-3xl font-extrabold" style={{ color: "var(--color-foreground)" }}>
               {formatEur(order.price)}
             </p>
+            <p className="text-xs" style={{ color: "var(--color-muted)" }}>{formatNetOf(order.price)} bez DPH</p>
             {group && (
               <p className="mt-1 text-xs" style={{ color: "var(--color-muted)" }}>
                 Celá objednávka {formatEur(group.totalCents / 100)} vrátane dopravy
