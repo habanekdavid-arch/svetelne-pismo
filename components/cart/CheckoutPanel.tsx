@@ -9,8 +9,9 @@ import { MATERIALS, fontOptions } from "@/lib/options";
 import { PAYMENT_METHOD_LABEL, type PaymentMethodId } from "@/lib/payment-methods";
 import { generateClientOrderId, trackPurchase } from "@/lib/analytics";
 import { notifySessionChange, onSessionChange } from "@/lib/session-client";
-import { formatEur } from "@/lib/vat";
-import { ELECTRICITY_NOTICE, PLATFORM_PER_DAY, type InstallationPrice } from "@/lib/installation";
+import { formatNetOf } from "@/lib/vat";
+import VatPrice from "@/components/ui/VatPrice";
+import { ELECTRICITY_NOTICE, PLATFORM_PER_DAY, TRANSPORT_CAP_NET, type InstallationPrice } from "@/lib/installation";
 import { usePriceAccess, PRICE_PLACEHOLDER } from "@/lib/price-access";
 import { capturePreview } from "@/lib/sign-preview";
 import { EMPTY_PROFILE, type UserProfile } from "@/lib/profile";
@@ -420,7 +421,7 @@ export default function CheckoutPanel({ items, isOpen, onPlaced, onQuoted }: Pro
                 onClick={() => setMethod(d.id)}
                 icon={d.id.startsWith("pickup-") ? <HouseIcon /> : <TruckIcon />}
                 title={t(d.name)}
-                sub={t(d.priceLabel)}
+                sub={d.price ? `${t(d.priceLabel)} · ${t("{price} bez DPH", { price: formatNetOf(d.price) })}` : t(d.priceLabel)}
                 subStrong
                 wide={quote.deliveryMethods.length % 2 === 1 && d === quote.deliveryMethods[quote.deliveryMethods.length - 1]}
               />
@@ -647,13 +648,19 @@ export default function CheckoutPanel({ items, isOpen, onPlaced, onQuoted }: Pro
                 ) : (
                   <div className="space-y-1" style={{ color: "var(--color-muted)" }}>
                     <PriceRow label={t("Vzdialenosť z Prievidze")} value={`${installPrice.km} km${installPrice.estimated ? ` (${t("odhad")})` : ""}`} />
+                    {installPrice.place && (
+                      <p className="text-[11px] leading-4">{t("Trasu počítame na adresu: {place}", { place: installPrice.place })}</p>
+                    )}
                     <p className="text-[11px] leading-4">{t("Doprava sa počíta za cestu tam aj späť — kilometre a čas montážnikov na ceste.")}</p>
-                    <PriceRow label={t("Doprava")} value={canSeePrice ? formatEur((installPrice.travelCents + installPrice.timeCents) / 100) : <Blurred />} />
-                    <PriceRow label={t("Montáž")} value={canSeePrice ? formatEur(installPrice.workCents / 100) : <Blurred />} />
-                    {platform && <PriceRow label={t("Plošina (1 deň)")} value={canSeePrice ? formatEur(installPrice.platformCents / 100) : <Blurred />} />}
+                    <PriceRow label={t("Doprava")} value={canSeePrice ? <VatPrice gross={(installPrice.transportCents ?? installPrice.travelCents + installPrice.timeCents) / 100} /> : <Blurred />} />
+                    {installPrice.capped && (
+                      <p className="text-[11px] leading-4">{t("Doprava je najviac {cap} € bez DPH, aj na vzdialenejšie adresy.", { cap: TRANSPORT_CAP_NET })}</p>
+                    )}
+                    <PriceRow label={t("Montáž")} value={canSeePrice ? <VatPrice gross={installPrice.workCents / 100} /> : <Blurred />} />
+                    {platform && <PriceRow label={t("Plošina (1 deň)")} value={canSeePrice ? <VatPrice gross={installPrice.platformCents / 100} /> : <Blurred />} />}
                     <div className="mt-1.5 flex justify-between border-t pt-1.5 text-[13px] font-extrabold" style={{ borderColor: "var(--color-border)", color: "var(--color-foreground)" }}>
                       <span>{t("Inštalácia s DPH")}</span>
-                      <span>{canSeePrice ? formatEur(installPrice.totalCents / 100) : <Blurred />}</span>
+                      <span>{canSeePrice ? <VatPrice gross={installPrice.totalCents / 100} /> : <Blurred />}</span>
                     </div>
                   </div>
                 )}
@@ -739,17 +746,17 @@ export default function CheckoutPanel({ items, isOpen, onPlaced, onQuoted }: Pro
         <div className="rounded-2xl px-4 py-3 text-sm" style={{ background: "var(--color-surface)" }}>
           <div className="flex justify-between" style={{ color: "var(--color-muted)" }}>
             <span>{t("Výroba ({count})", { count: countLabel })}</span>
-            <span className="font-semibold">{canSeePrice ? formatEur(itemsPrice) : <Blurred />}</span>
+            <span className="font-semibold">{canSeePrice ? <VatPrice gross={itemsPrice} /> : <Blurred />}</span>
           </div>
           {wantsInstall ? (
             <div className="flex justify-between" style={{ color: "var(--color-muted)" }}>
               <span>{platform ? t("Inštalácia s plošinou") : t("Inštalácia")}</span>
-              <span className="font-semibold">{installPrice ? (canSeePrice ? formatEur(installPrice.totalCents / 100) : <Blurred />) : "—"}</span>
+              <span className="font-semibold">{installPrice ? (canSeePrice ? <VatPrice gross={installPrice.totalCents / 100} /> : <Blurred />) : "—"}</span>
             </div>
           ) : (
             <div className="flex justify-between" style={{ color: "var(--color-muted)" }}>
               <span>{t("Doprava")}</span>
-              <span className="font-semibold">{carrier ? t(carrier.priceLabel) : "—"}</span>
+              <span className="font-semibold">{carrier ? (carrier.price ? <VatPrice gross={carrier.price} /> : t(carrier.priceLabel)) : "—"}</span>
             </div>
           )}
           <div
@@ -757,7 +764,7 @@ export default function CheckoutPanel({ items, isOpen, onPlaced, onQuoted }: Pro
             style={{ borderColor: "var(--color-border)", color: "var(--color-foreground)" }}
           >
             <span>{!wantsInstall && carrier?.price === null ? t("Za nápisy s DPH") : t("Celkom s DPH")}</span>
-            <span>{canSeePrice ? formatEur(total) : <Blurred />}</span>
+            <span>{canSeePrice ? <VatPrice gross={total} netClassName="text-[12px] font-semibold" /> : <Blurred />}</span>
           </div>
         </div>
 

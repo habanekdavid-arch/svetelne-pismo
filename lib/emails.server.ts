@@ -10,7 +10,7 @@ import { EMAIL_LOGO_CID, EMAIL_LOGO_PNG_BASE64 } from "@/lib/email-logo";
 import { INSTALLATION_METHOD, PAYMENT_METHOD_LABEL } from "@/lib/payment-methods";
 import { colorLabel, depthMmFor, faceColorOf, hasSeparateFace, materialById, variantLabel } from "@/lib/options";
 import { signLabel } from "@/lib/sign-text";
-import { formatEur } from "@/lib/vat";
+import { formatEur, formatNetOf } from "@/lib/vat";
 import { afterMadeText, deliveryPlace, DELIVERY_METHOD_LABEL, formatAddress, leadTimeNotice, PICKUP_ADDRESS, PRODUCTION_TIME } from "@/lib/shipping";
 
 // Every e-mail the shop sends, in one place and one look. Each function is
@@ -96,6 +96,7 @@ function totals(group: OrderGroup): string {
       ["Nápisy", formatEur(group.itemsCents / 100)],
       ["Inštalácia", formatEur(group.deliveryCents / 100)],
       ["Spolu s DPH", `<span style="font-size:16px">${formatEur(group.totalCents / 100)}</span>`],
+      ["Spolu bez DPH", formatNetOf(group.totalCents / 100)],
     ]);
   }
   const extra = installation
@@ -109,6 +110,7 @@ function totals(group: OrderGroup): string {
     ["Nápisy", formatEur(group.itemsCents / 100)],
     [extra[0], extra[1]],
     [quote === "requested" || quote === "pending" || quote === "consult" ? "Za nápisy s DPH" : "Spolu s DPH", `<span style="font-size:16px">${formatEur(group.totalCents / 100)}</span>`],
+    ["Bez DPH", formatNetOf(group.totalCents / 100)],
   ]);
 }
 
@@ -141,7 +143,7 @@ function installationBlock(group: OrderGroup, forShop: boolean): string {
     ${rows([
       ["Miesto inštalácie", esc(formatAddress(req.address))],
       ["Vzdialenosť z Prievidze", `${pr.km} km${pr.estimated ? " (odhad)" : ""}`],
-      ["Doprava (tam aj späť)", eur(pr.travelCents + pr.timeCents)],
+      ["Doprava (tam aj späť)", eur(pr.transportCents ?? pr.travelCents + pr.timeCents)],
       ["Montáž", eur(pr.workCents)],
       ["Plošina (1 deň)", req.platform ? eur(pr.platformCents) : null],
       ["Elektrina", req.electricity ? "zákazník potvrdil, že prívod elektriny zabezpečí" : null],

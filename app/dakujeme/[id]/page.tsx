@@ -6,6 +6,7 @@ import { getUserSession } from "@/lib/user-auth";
 import { getOrderGroup, groupOrderNumber, listOrdersForGroup, quoteState } from "@/lib/orders";
 import { materialById, variantLabel } from "@/lib/options";
 import { signLabel } from "@/lib/sign-text";
+import VatPrice from "@/components/ui/VatPrice";
 import { formatEur } from "@/lib/vat";
 import { bankAccount, variableSymbol } from "@/lib/bank";
 import { INSTALLATION_METHOD } from "@/lib/payment-methods";
@@ -164,7 +165,7 @@ export default async function ThankYouPage({ params }: Props) {
                   </p>
                 </div>
                 <span className="shrink-0 text-[14px] font-black" style={{ color: "var(--color-foreground)" }}>
-                  {formatEur((o.priceCents ?? o.price * 100) / 100)}
+                  <VatPrice gross={(o.priceCents ?? o.price * 100) / 100} />
                 </span>
               </li>
             ))}
@@ -177,7 +178,7 @@ export default async function ThankYouPage({ params }: Props) {
                 {quote === "requested" || quote === "pending" || quote === "consult" ? t("Za nápisy s DPH") : t("Spolu s DPH")}
               </dt>
               <dd className="text-xl font-black" style={{ color: "var(--color-foreground)" }}>
-                {formatEur(group.totalCents / 100)}
+                <VatPrice gross={group.totalCents / 100} />
               </dd>
             </div>
           </dl>

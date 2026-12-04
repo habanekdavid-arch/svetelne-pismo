@@ -13,7 +13,7 @@ import {
   quoteState,
 } from "@/lib/orders";
 import { fontOptions, MATERIALS, depthMmFor, faceColorOf, variantLabel } from "@/lib/options";
-import { formatEur } from "@/lib/vat";
+import VatPrice from "@/components/ui/VatPrice";
 import StatusBadge from "@/components/orders/StatusBadge";
 import AccountShell from "@/components/account/AccountShell";
 import { AccountSection } from "@/components/account/AccountSection";
@@ -104,7 +104,7 @@ export default async function AccountOrdersPage() {
 
                     <div className="shrink-0 text-right">
                       <p className="text-lg font-extrabold" style={{ color: "var(--color-foreground)" }}>
-                        {formatEur(o.price)}
+                        <VatPrice gross={o.price} />
                       </p>
                       <div className="mt-1.5">
                         <StatusBadge status={o.status} label={t(ORDER_STATUS_LABEL[o.status])} />
