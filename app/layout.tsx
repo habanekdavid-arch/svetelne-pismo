@@ -3,6 +3,7 @@ import { SITE_URL } from "@/lib/site-url";
 import localFont from "next/font/local";
 import "./globals.css";
 import Header from "@/components/layout/Header";
+import HolidayBanner from "@/components/layout/HolidayBanner";
 import Footer from "@/components/layout/Footer";
 import ScrollReveal from "@/components/layout/ScrollReveal";
 import Script from "next/script";
@@ -85,6 +86,8 @@ export default async function RootLayout({
             drawer both read the same state. */}
         <LocaleProvider locale={locale} dict={dictionaryFor(locale)}>
         <CartProvider>
+          {/* Christmas notice above the header — scrolls away, never covers the page. */}
+          <HolidayBanner />
           <Header />
           {/* "Overte svoj e-mail" for a new account, and how clicking the link
               went. Suspense: it reads the query string. */}

@@ -790,3 +790,21 @@ html.dark .badge-ok { color: #4ade80; }
 /* reCAPTCHA v3: the floating badge is hidden — each protected form shows
    Google's notice instead (components/ui/RecaptchaNotice.tsx), as Google allows. */
 .grecaptcha-badge { visibility: hidden !important; }
+
+/* ── Vianočný banner (components/layout/HolidayBanner.tsx) ── */
+.holiday-snow span {
+  position: absolute;
+  top: -14px;
+  color: rgba(255, 255, 255, 0.55);
+  animation-name: holiday-snow-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+@keyframes holiday-snow-fall {
+  0%   { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0; }
+  15%  { opacity: 1; }
+  100% { transform: translate3d(14px, 70px, 0) rotate(180deg); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .holiday-snow span { animation: none; top: 30%; opacity: 0.35; }
+}
