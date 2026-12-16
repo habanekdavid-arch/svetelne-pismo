@@ -1,20 +1,17 @@
 import type { Messages } from "./index";
 
 const messages: Messages = {
-  "Vianočné oznámenie": { en: "Christmas notice", hu: "Karácsonyi értesítés", de: "Weihnachtshinweis" },
-  "Zavrieť oznámenie": { en: "Close notice", hu: "Értesítés bezárása", de: "Hinweis schließen" },
-  "21. 12. – 4. 1.": { en: "21 Dec – 4 Jan:", hu: "dec. 21. – jan. 4.:", de: "21. 12. – 4. 1.:" },
-  "objednávky prijímame, výroba začne v novom roku. Ďakujeme za pochopenie!": {
-    en: "we take orders, production starts in the new year. Thank you for understanding!",
-    hu: "rendeléseket fogadunk, a gyártás az új évben indul. Köszönjük a megértést!",
-    de: "wir nehmen Bestellungen an, die Fertigung beginnt im neuen Jahr. Danke für Ihr Verständnis!",
+  "Oznam o sviatkoch": { en: "Holiday notice", hu: "Ünnepi értesítés", de: "Hinweis zu den Feiertagen" },
+  "Od 21. 12. 2026 do 4. 1. 2027": { en: "From 21 December 2026 to 4 January 2027", hu: "2026. december 21. és 2027. január 4. között", de: "Vom 21. 12. 2026 bis 4. 1. 2027" },
+  "objednávky prijímame, ich výroba však začne až v novom roku.": {
+    en: "we take orders, but production only starts in the new year.",
+    hu: "is fogadunk rendeléseket, a gyártás azonban csak az új évben indul.",
+    de: "nehmen wir Bestellungen an, die Fertigung beginnt jedoch erst im neuen Jahr.",
   },
-  "Od": { en: "From", hu: "", de: "Vom" },
-  "21. 12. 2026 do 4. 1. 2027": { en: "21 December 2026 to 4 January 2027", hu: "2026. december 21. és 2027. január 4. között", de: "21. 12. 2026 bis 4. 1. 2027" },
-  "objednávky prijímame, ich výroba sa však začne až v novom roku. Ďakujeme za pochopenie a prajeme krásne sviatky!": {
-    en: "we take orders, but production only starts in the new year. Thank you for understanding — happy holidays!",
-    hu: "is fogadunk rendeléseket, a gyártás azonban csak az új évben indul. Köszönjük a megértést, és kellemes ünnepeket kívánunk!",
-    de: "nehmen wir Bestellungen an, die Fertigung beginnt jedoch erst im neuen Jahr. Danke für Ihr Verständnis und frohe Feiertage!",
+  "Ďakujeme za pochopenie a prajeme krásne sviatky!": {
+    en: "Thank you for understanding — happy holidays!",
+    hu: "Köszönjük a megértést, és kellemes ünnepeket kívánunk!",
+    de: "Danke für Ihr Verständnis und frohe Feiertage!",
   },
   "Niečo sa pokazilo": {
     en: "Something went wrong",
