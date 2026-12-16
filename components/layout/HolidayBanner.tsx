@@ -1,43 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useT } from "@/lib/i18n/client";
 
 // The Christmas notice at the very top of every page: orders are taken over
 // the holidays, production starts in the new year.
 //
 // It sits above the sticky header and scrolls away with the page, so on a
-// phone it never covers the screen — one or two short lines, then the site.
-// It can be closed (remembered in this browser), and it takes itself down
-// once the break is over (SHOW_UNTIL).
+// phone it never covers the screen. It cannot be closed — everyone has to
+// see it — and it takes itself down once the break is over (SHOW_UNTIL).
 
 /** The end of the break — the banner is gone after this, Bratislava time. */
 const SHOW_UNTIL = Date.parse("2027-01-04T23:59:59+01:00");
-const DISMISS_KEY = "rozsvietto.holiday-banner.2026";
 
 export default function HolidayBanner() {
   const t = useT();
-  const [hidden, setHidden] = useState(() => Date.now() > SHOW_UNTIL);
-
-  useEffect(() => {
-    try {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage exists only after mount
-      if (localStorage.getItem(DISMISS_KEY) === "1") setHidden(true);
-    } catch {
-      // Storage blocked — the banner simply shows.
-    }
-  }, []);
-
-  if (hidden) return null;
-
-  function close() {
-    setHidden(true);
-    try {
-      localStorage.setItem(DISMISS_KEY, "1");
-    } catch {
-      // Not remembered — it closes for this page view.
-    }
-  }
+  // Read once, when the page is shown — not on every re-render.
+  const [over] = useState(() => Date.now() > SHOW_UNTIL);
+  if (over) return null;
 
   // Snowflakes: where they fall from, how big, and when.
   const flakes: Array<[number, number, number, number]> = [
@@ -87,17 +67,6 @@ export default function HolidayBanner() {
           {t("objednávky prijímame, ich výroba však začne až v novom roku.")}{" "}
           <span className="text-white/80">{t("Ďakujeme za pochopenie a prajeme krásne sviatky!")}</span>
         </p>
-        <button
-          type="button"
-          onClick={close}
-          aria-label={t("Zavrieť")}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white/80 transition hover:bg-white/15 hover:text-white"
-        >
-          <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-            <line x1="1" y1="1" x2="13" y2="13" />
-            <line x1="13" y1="1" x2="1" y2="13" />
-          </svg>
-        </button>
       </div>
     </div>
   );
